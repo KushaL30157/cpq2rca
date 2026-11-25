@@ -1,0 +1,180 @@
+@IsTest
+private class MigrationConsoleControllerTest {
+
+    @TestSetup
+    static void setup() {
+        Account acc = new Account(Name = 'CTRLTEST Account');
+        insert acc;
+        SBQQ.TriggerControl.disable();   // plain test quotes; no CPQ calculation needed
+        try {
+            insert new List<SBQQ__Quote__c>{
+                new SBQQ__Quote__c(SBQQ__Type__c = 'Quote', SBQQ__Status__c = 'Draft', SBQQ__Account__c = acc.Id),
+                new SBQQ__Quote__c(SBQQ__Type__c = 'Quote', SBQQ__Status__c = 'Draft', SBQQ__Account__c = acc.Id),
+                new SBQQ__Quote__c(SBQQ__Type__c = 'Quote', SBQQ__Status__c = 'Approved', SBQQ__Account__c = acc.Id)
+            };
+        } finally {
+            SBQQ.TriggerControl.enable();
+        }
+    }
+
+    static List<Id> draftQuoteIds() {
+        return new List<Id>(new Map<Id, SBQQ__Quote__c>([SELECT Id FROM SBQQ__Quote__c WHERE SBQQ__Status__c = 'Draft']).keySet());
+    }
+
+    static void accept() {
+        Test.setMock(HttpCalloutMock.class, new MigrationDispatchQueueableTest.MockService(202, '{"requestId":"req-1","accepted":2}'));
+    }
+
+    static String messageOf(Exception e) { return e.getMessage(); }
+
+    @IsTest
+    static void getQuotesReturnsRowsAndFilters() {
+        Id accId = [SELECT Id FROM Account WHERE Name = 'CTRLTEST Account'].Id;
+        List<MigrationConsoleController.QuoteRow> all = MigrationConsoleController.getQuotes(null, accId, 'All');
+        Assert.areEqual(3, all.size());
+        Assert.isTrue(all[0].eligible, 'D-39: everything is eligible for now');
+        Assert.areEqual('CTRLTEST Account', all[0].accountName);
+        Assert.areEqual(2, MigrationConsoleController.getQuotes('Draft', accId, 'All').size());
+
+        // Mark one quote as migrated, then check the Pending / Migrated filters
+        Id q = draftQuoteIds()[0];
+        Migration_Batch__c b = new Migration_Batch__c(Status__c = 'Completed');
+        insert b;
+        insert new Migration_Job__c(Migration_Batch__c = b.Id, CPQ_Quote__c = q, Idempotency_Key__c = String.valueOf(q), Status__c = 'Succeeded');
+        Assert.areEqual(1, MigrationConsoleController.getQuotes(null, accId, 'Migrated').size());
+        Assert.areEqual(2, MigrationConsoleController.getQuotes(null, accId, 'Pending').size());
+    }
+
+    @IsTest
+    static void startMigrationCreatesBatchJobsAndDispatches() {
+        accept();
+        Test.startTest();
+        Id batchId = MigrationConsoleController.startMigration(draftQuoteIds());
+        Test.stopTest();
+
+        MigrationConsoleController.BatchStatus s = MigrationConsoleController.getBatchStatus(batchId);
+        Assert.areEqual('Submitted', s.batch.Status__c);
+        Assert.areEqual('req-1', s.batch.Service_Request_Id__c);
+        Assert.areEqual(2, s.jobs.size());
+        Assert.areEqual(2, s.batch.Total_Jobs__c);
+        for (Migration_Job__c j : s.jobs) {
+            Assert.areEqual('Queued', j.Status__c);
+            Assert.areEqual(1, j.Attempt__c);
+        }
+    }
+
+    @IsTest
+    static void startMigrationRejectsActiveOrMigratedQuotes() {
+        accept();
+        List<Id> ids = draftQuoteIds();
+        Test.startTest();
+        MigrationConsoleController.startMigration(ids);
+        try {
+            MigrationConsoleController.startMigration(ids);
+            Assert.fail('second start must be rejected');
+        } catch (AuraHandledException e) {
+            Assert.isTrue(messageOf(e).startsWith('Already queued or migrated'), messageOf(e));
+        }
+        Test.stopTest();
+        Assert.areEqual(1, [SELECT COUNT() FROM Migration_Batch__c]);
+    }
+
+    @IsTest
+    static void startMigrationValidatesInput() {
+        try {
+            MigrationConsoleController.startMigration(new List<Id>());
+            Assert.fail('empty list must be rejected');
+        } catch (AuraHandledException e) {
+            Assert.areEqual('Select at least one quote.', messageOf(e));
+        }
+        List<Id> tooMany = new List<Id>();
+        Id q = draftQuoteIds()[0];
+        for (Integer i = 0; i <= MigrationConsoleController.MAX_QUOTES; i++) { tooMany.add(q); }
+        try {
+            MigrationConsoleController.startMigration(tooMany);
+            Assert.fail('2001 ids must be rejected');
+        } catch (AuraHandledException e) {
+            Assert.isTrue(messageOf(e).contains('at most 2000'), messageOf(e));
+        }
+    }
+
+    @IsTest
+    static void startMigrationReusesFailedJob() {
+        Id q = draftQuoteIds()[0];
+        Migration_Batch__c old = new Migration_Batch__c(Status__c = 'Completed With Errors');
+        insert old;
+        Migration_Job__c j = new Migration_Job__c(Migration_Batch__c = old.Id, CPQ_Quote__c = q, Idempotency_Key__c = String.valueOf(q),
+            Status__c = 'Failed', Error_Code__c = 'PRODUCT_NOT_MAPPED', Attempt__c = 1);
+        insert j;
+
+        accept();
+        Test.startTest();
+        Id batchId = MigrationConsoleController.startMigration(new List<Id>{ q });
+        Test.stopTest();
+
+        Migration_Job__c after = [SELECT Migration_Batch__c, Status__c, Attempt__c, Error_Code__c FROM Migration_Job__c WHERE Id = :j.Id];
+        Assert.areEqual(batchId, after.Migration_Batch__c, 'same job record moved to the new batch');
+        Assert.areEqual(2, after.Attempt__c);
+        Assert.isNull(after.Error_Code__c);
+        Assert.areEqual(1, [SELECT COUNT() FROM Migration_Job__c], 'no duplicate job');
+    }
+
+    @IsTest
+    static void retryFailedMovesFailedJobsToNewBatch() {
+        Id q = draftQuoteIds()[0];
+        Migration_Batch__c old = new Migration_Batch__c(Status__c = 'Dispatch Failed');
+        insert old;
+        insert new Migration_Job__c(Migration_Batch__c = old.Id, CPQ_Quote__c = q, Idempotency_Key__c = String.valueOf(q),
+            Status__c = 'Failed', Error_Code__c = 'DISPATCH_FAILED', Attempt__c = 1);
+
+        accept();
+        Test.startTest();
+        Id newBatch = MigrationConsoleController.retryFailed(old.Id);
+        Test.stopTest();
+
+        Assert.areNotEqual(old.Id, newBatch);
+        Migration_Job__c j = [SELECT Migration_Batch__c, Status__c, Attempt__c FROM Migration_Job__c];
+        Assert.areEqual(newBatch, j.Migration_Batch__c);
+        Assert.areEqual(2, j.Attempt__c);
+        Assert.areEqual('Submitted', [SELECT Status__c FROM Migration_Batch__c WHERE Id = :newBatch].Status__c);
+    }
+
+    @IsTest
+    static void retryFailedWithNothingToRetry() {
+        Migration_Batch__c b = new Migration_Batch__c(Status__c = 'Completed');
+        insert b;
+        try {
+            MigrationConsoleController.retryFailed(b.Id);
+            Assert.fail('must be rejected');
+        } catch (AuraHandledException e) {
+            Assert.areEqual('This batch has no failed jobs to retry.', messageOf(e));
+        }
+    }
+
+    @IsTest
+    static void deleteMigratedQuoteResetsJob() {
+        Id q = draftQuoteIds()[0];
+        Quote rca = new Quote(Name = 'CTRLTEST RCA', Pricebook2Id = Test.getStandardPricebookId(), Legacy_Quote__c = String.valueOf(q), IsMigrated__c = true);
+        insert rca;
+        Migration_Batch__c b = new Migration_Batch__c(Status__c = 'Completed');
+        insert b;
+        Migration_Job__c j = new Migration_Job__c(Migration_Batch__c = b.Id, CPQ_Quote__c = q, Idempotency_Key__c = String.valueOf(q),
+            Status__c = 'Succeeded', RCA_Quote__c = rca.Id);
+        insert j;
+
+        MigrationConsoleController.deleteMigratedQuote(rca.Id);
+
+        Assert.areEqual(0, [SELECT COUNT() FROM Quote WHERE Id = :rca.Id]);
+        Migration_Job__c after = [SELECT Status__c, Error_Code__c, RCA_Quote__c FROM Migration_Job__c WHERE Id = :j.Id];
+        Assert.areEqual('Failed', after.Status__c);
+        Assert.areEqual('DELETED_BY_USER', after.Error_Code__c);
+        Assert.isNull(after.RCA_Quote__c);
+
+        try {
+            MigrationConsoleController.deleteMigratedQuote(rca.Id);
+            Assert.fail('second delete must be rejected');
+        } catch (AuraHandledException e) {
+            Assert.isTrue(messageOf(e).startsWith('RCA quote not found'), messageOf(e));
+        }
+    }
+}

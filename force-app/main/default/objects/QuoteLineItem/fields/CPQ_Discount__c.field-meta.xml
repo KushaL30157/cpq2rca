@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>CPQ_Discount__c</fullName>
+    <description>Copied from SBQQ__QuoteLine__c.SBQQ__Discount__c. The standard Discount field is not used, because the org trigger RLM_QuoteLineItemRampTrigger sets it to 0 on ungrouped lines (DECISIONS D-6).</description>
+    <label>CPQ Discount</label>
+    <precision>16</precision>
+    <required>false</required>
+    <scale>2</scale>
+    <trackTrending>false</trackTrending>
+    <type>Percent</type>
+</CustomField>

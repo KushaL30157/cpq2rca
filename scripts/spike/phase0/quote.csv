@@ -1,0 +1,2 @@
+Legacy_Quote__c,Name,OpportunityId,Pricebook2Id,CurrencyIsoCode,Status,Payment_Term__c,IsMigrated__c
+SPIKEQ000000000001,SPIKE Phase0 Bulk Quote,006dN00000FvoaYQAR,01sdN000006X5QTQA0,USD,Draft,Net 15,false

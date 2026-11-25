@@ -1,0 +1,2 @@
+"sf__Id","sf__Error",Quote.Legacy_Quote__c,Legacy_Quote_Line__c,Product2Id,PricebookEntryId,Quantity,UnitPrice
+"0QLdN0000041Qz3WAE","INVALID_FIELD_FOR_INSERT_UPDATE:Unable to create/update fields: PricebookEntryId. Please check the security settings of this field and verify that it is read/write for your profile or permission set.:PricebookEntryId --","SPIKEQ000000000001","SPIKEQL00000000001","01tdN000009ZwDUQA0","01udN000001FopUQAS","5.0","324.0"

@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">
+    <classAccesses><apexClass>MigrationConsoleController</apexClass><enabled>true</enabled></classAccesses>
+    <classAccesses><apexClass>MigrationDispatchQueueable</apexClass><enabled>true</enabled></classAccesses>
+    <description>Migration Console users (spec 4.3): CRUD on the tracking objects, read on CPQ, read and delete on RCA Quote, and principal access to External Credential Migration_Service. Apex class access comes in Phases 5-6.</description>
+    <externalCredentialPrincipalAccesses>
+        <enabled>true</enabled>
+        <externalCredentialPrincipal>Migration_Service-MigrationService</externalCredentialPrincipal>
+    </externalCredentialPrincipalAccesses>
+    <hasActivationRequired>false</hasActivationRequired>
+    <label>Migration Console User</label>
+    <!-- CPQ: read the fields the console lists and the eligibility check uses -->
+    <fieldPermissions><editable>false</editable><field>SBQQ__Quote__c.SBQQ__Type__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>SBQQ__Quote__c.SBQQ__Ordered__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>SBQQ__Quote__c.SBQQ__Status__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>SBQQ__Quote__c.SBQQ__Account__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>SBQQ__Quote__c.SBQQ__NetAmount__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>SBQQ__Quote__c.SBQQ__LineItemCount__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>SBQQ__QuoteLine__c.SBQQ__Product__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>SBQQ__QuoteLine__c.SBQQ__SegmentIndex__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>SBQQ__QuoteLine__c.SBQQ__RequiredBy__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>SBQQ__QuoteLine__c.SBQQ__Bundle__c</field><readable>true</readable></fieldPermissions>
+    <!-- RCA Quote: read the migration fields -->
+    <fieldPermissions><editable>false</editable><field>Quote.Legacy_Quote__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Quote.IsMigrated__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Quote.Migration_Job__c</field><readable>true</readable></fieldPermissions>
+    <!-- Tracking objects -->
+    <fieldPermissions><editable>true</editable><field>Migration_Batch__c.Status__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Batch__c.Total_Jobs__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Batch__c.Succeeded_Jobs__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Batch__c.Failed_Jobs__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Batch__c.Requested_By__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Batch__c.Submitted_At__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Batch__c.Completed_At__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Batch__c.Dispatch_Response__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Batch__c.Service_Request_Id__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Job__c.CPQ_Quote__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Job__c.Status__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Job__c.RCA_Quote__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Job__c.Source_Line_Count__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Job__c.Migrated_Line_Count__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Job__c.Attempt__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Job__c.Error_Code__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Job__c.Error_Message__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Job__c.Started_At__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Job__c.Completed_At__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Job__c.Worker_Trace_Id__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Job__c.Bulk_Job_Ids__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Job__c.Mapping_Snapshot__c</field><readable>true</readable></fieldPermissions>
+    <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Account</object><viewAllRecords>false</viewAllRecords></objectPermissions>
+    <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Opportunity</object><viewAllRecords>false</viewAllRecords></objectPermissions>
+    <objectPermissions><allowCreate>false</allowCreate><allowDelete>true</allowDelete><allowEdit>true</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Quote</object><viewAllRecords>false</viewAllRecords></objectPermissions>
+    <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>SBQQ__Quote__c</object><viewAllRecords>false</viewAllRecords></objectPermissions>
+    <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>SBQQ__QuoteLine__c</object><viewAllRecords>false</viewAllRecords></objectPermissions>
+    <objectPermissions><allowCreate>true</allowCreate><allowDelete>true</allowDelete><allowEdit>true</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Migration_Batch__c</object><viewAllRecords>false</viewAllRecords></objectPermissions>
+    <objectPermissions><allowCreate>true</allowCreate><allowDelete>true</allowDelete><allowEdit>true</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Migration_Job__c</object><viewAllRecords>false</viewAllRecords></objectPermissions>
+    <tabSettings><tab>Migration_Batch__c</tab><visibility>Visible</visibility></tabSettings>
+    <tabSettings><tab>Migration_Console</tab><visibility>Visible</visibility></tabSettings>
+    <tabSettings><tab>Migration_Job__c</tab><visibility>Visible</visibility></tabSettings>
+</PermissionSet>

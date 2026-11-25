@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>CPQ_Final_Price__c</fullName>
+    <description>Blended CPQ unit price: SBQQ__NetTotal__c / SBQQ__Quantity__c. When quantity is null or 0, it is the fallback UnitPrice.</description>
+    <label>CPQ Final Price</label>
+    <precision>16</precision>
+    <required>false</required>
+    <scale>2</scale>
+    <trackTrending>false</trackTrending>
+    <type>Currency</type>
+</CustomField>

@@ -1,0 +1,98 @@
+# How-To: common use cases
+
+Every command runs from the repo root in PowerShell, and every `sf` command targets **`cpq2rca`**. Never point anything at `tvrlmsales`.
+
+## 1. Start the Python service and make it reachable from Salesforce
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\phase8\Start-LocalService.ps1        # uvicorn :8000 + Cloudflare tunnel; prints the https URL
+powershell -ExecutionPolicy Bypass -File scripts\phase8\Set-ServiceEndpoint.ps1 -BaseUrl <printed url>
+```
+- The tunnel URL **changes on every start**, so always run `Set-ServiceEndpoint` after `Start-LocalService`.
+- Check it: open `<url>/healthz`, which should return `{"status":"ok"}`.
+- Logs are in `migration-service\data\uvicorn.log` and `tunnel.log`.
+
+## 2. Stop it, or restart only the API after a code change
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\phase8\Stop-LocalService.ps1     # API + tunnel
+powershell -ExecutionPolicy Bypass -File scripts\phase8\Restart-LocalApi.ps1      # API only; the tunnel URL stays the same
+```
+
+## 3. Migrate quotes from the console
+1. App Launcher → **Migration Console**. You need `Migration_Console_User` and the Salesforce CPQ License.
+2. Select the CPQ quotes → **Migrate Selected**.
+3. Watch the batch panel. It refreshes every 5 s: status, progress bar, and the per-job status, error code and message.
+4. The batch ends as **Completed** or **Completed With Errors**. A succeeded row shows its **RCA Quote** link after **Refresh**.
+
+**From Apex instead:**
+- `sf apex run --file scripts/apex/phase11_migrate_q1_q5.apex --target-org cpq2rca` migrates MIGTEST Q1–Q5.
+- `phase6_manual_dispatch.apex` migrates Q1 only.
+
+## 4. Read the results
+| Where | What |
+|---|---|
+| Console batch panel | Live status per job |
+| Tabs *Migration Batches* / *Migration Jobs* | The full records: `Error_Message__c` (every error with its line Id), `Bulk_Job_Ids__c`, `Mapping_Snapshot__c` (the JSON that was loaded), `Attempt__c` |
+| RCA Quote record | `Legacy_Quote__c` (= CPQ quote Id), `IsMigrated__c`, `Migration_Job__c`, and the lines with `Legacy_Quote_Line__c`, `CPQ_Final_Price__c`, `CPQ_Discount__c` |
+
+Error codes: see [Data-Flow-and-APIs.md §2](Data-Flow-and-APIs.md) and spec §8.
+
+## 5. Retry failed quotes
+- In the console: **Retry Failed** appears once a batch finishes with failures. It moves the failed jobs (the same records, attempt + 1) into a new batch.
+- Or start the quote again with **Migrate Selected**: a failed job is reused.
+- Fix the cause first. For example, map the product (§7) or start the service (§1).
+- Apex: `scripts/apex/phase6_manual_retry.apex` retries the latest Dispatch Failed batch.
+
+## 6. Delete a migrated quote and migrate it again
+- **There is no console button yet** (backlog B3). Use the Apex method `MigrationConsoleController.deleteMigratedQuote(rcaQuoteId)`, for example through `scripts/apex/phase12_delete_q1.apex`.
+- The job becomes `Failed / DELETED_BY_USER`, and the quote can be migrated again; that creates exactly one new RCA quote.
+- **Do not undelete** the old quote from the Recycle Bin (D-20).
+
+## 7. Map a new CPQ product to an RCA product
+For every CPQ product used on the quotes:
+1. The RCA product: `Product2.Legacy_CPQ_Product__c` = the CPQ product's Id (preferred). Otherwise the migration falls back to a **unique** exact name match.
+2. Exactly **one default** `ProductSellingModelOption` on the RCA product (`IsDefault = true`). If it is TermDefined/Evergreen, it needs a proration policy.
+3. An **active** `PricebookEntry` for the RCA product in the quote's pricebook (or the standard one) and **currency**, with that default selling model.
+
+Missing pieces show up as `PRODUCT_NOT_MAPPED` or `PBE_NOT_FOUND`, with the product name and line Id.
+
+## 8. Re-seed or clean up the test data
+```powershell
+sf apex run --file scripts/apex/phase4_seed_catalog.apex --target-org cpq2rca     # products, PSMO, PBE, account (idempotent)
+sf apex run --file scripts/apex/phase4_seed_quotes.apex  --target-org cpq2rca     # NEW Q1-Q5 (removes the old ones + their RCA quotes/jobs)
+#   wait until CPQ has calculated (seconds), then ALWAYS:
+sf apex run --file scripts/apex/phase4_post_calc.apex    --target-org cpq2rca     # Q3 Ordered = true (no real Order)
+sf apex run --file scripts/apex/phase4_verify.apex       --target-org cpq2rca     # must say ALL PASS
+sf apex run --file scripts/apex/phase4_cleanup.apex      --target-org cpq2rca     # remove ALL MIGTEST data
+```
+Volume / load test ("MIGTEST Volume Account", D-63; 500 quotes measured in D-67):
+```powershell
+# service + tunnel must be up (section 1)
+powershell -ExecutionPolicy Bypass -File scripts\phase12\Seed-Volume.ps1 -Total 500 -Slice 50   # slices of 50, waits for the CPQ calculator
+sf apex run --file scripts/apex/phase12_migrate_volume.apex --target-org cpq2rca                # one batch; note the MB-xxxxx
+powershell -ExecutionPolicy Bypass -File scripts\phase12\Get-VolumeTiming.ps1 -BatchName MB-xxxxx  # wall time, per chunk, integrity, duplicates
+sf apex run --file scripts/apex/phase12_cleanup_volume.apex --target-org cpq2rca                # remove all volume data
+```
+`phase12_seed_volume.apex` on its own still seeds the original 25 quotes.
+
+## 9. Run the tests
+```powershell
+sf apex run test --class-names MigrationConsoleControllerTest --class-names MigrationDispatchQueueableTest --code-coverage --result-format human --wait 20 --target-org cpq2rca
+cd migration-service
+.\.venv\Scripts\python -m pytest                          # offline (gateway, validate, transform)
+.\.venv\Scripts\python -m pytest -m live -o addopts=""    # live: JWT, Bulk query/ingest, REST against cpq2rca
+cd ..
+powershell -ExecutionPolicy Bypass -File scripts\phase3\verify_integration_user.ps1   # integration-user permissions
+```
+
+## 10. Rotate secrets
+See [Connectivity-and-Auth.md §4](Connectivity-and-Auth.md).
+
+## 11. Troubleshooting
+| Symptom | Fix |
+|---|---|
+| Batch **Dispatch Failed** | Read `Dispatch_Response__c`. **502** → start the service/tunnel (§1). "Isn't fully configured" → `scripts\phase8\Set-ServicePrincipal.ps1`. **401** → the secret differs, so re-run that script |
+| Jobs stuck in **Queued** after Submitted | The service crashed or was restarted mid-batch (there are no retries yet, B5). Check `uvicorn.log`; delete the batch (or set its jobs to Failed) and migrate again |
+| Job **UNEXPECTED** | The message holds the Python exception. Usually auth (`AUTH_ERROR`: check the `.env` key paths) or the org changed |
+| Job **SF_LOAD_ERROR** | `Error_Message__c` shows the Salesforce error for the quote or line. The quote was compensated (deleted) |
+| "Already queued or migrated" | The quote has an active or succeeded job; delete the RCA quote first (§6) to re-migrate |
+| CLI `sf` warnings about an update | Harmless (`@salesforce/cli` update available) |

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>RCA_Quote__c</fullName>
+    <deleteConstraint>SetNull</deleteConstraint>
+    <description>RCA Quote created by this job. Set on success; cleared automatically if that quote is deleted.</description>
+    <label>RCA Quote</label>
+    <referenceTo>Quote</referenceTo>
+    <relationshipLabel>Migration Jobs</relationshipLabel>
+    <relationshipName>Migration_Jobs</relationshipName>
+    <required>false</required>
+    <trackTrending>false</trackTrending>
+    <type>Lookup</type>
+</CustomField>

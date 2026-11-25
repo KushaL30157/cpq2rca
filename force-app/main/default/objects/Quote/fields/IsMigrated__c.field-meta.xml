@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>IsMigrated__c</fullName>
+    <defaultValue>false</defaultValue>
+    <description>False while the migration is loading this quote (Bulk stage A). Set to true only after every quote line has loaded (stage D).</description>
+    <inlineHelpText>Checked when this quote and all its lines were migrated from CPQ.</inlineHelpText>
+    <label>Is Migrated</label>
+    <trackTrending>false</trackTrending>
+    <type>Checkbox</type>
+</CustomField>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Failed_Jobs__c</fullName>
+    <description>Number of jobs in this batch with Status = Failed.</description>
+    <label>Failed Jobs</label>
+    <summaryFilterItems>
+        <field>Migration_Job__c.Status__c</field>
+        <operation>equals</operation>
+        <value>Failed</value>
+    </summaryFilterItems>
+    <summaryForeignKey>Migration_Job__c.Migration_Batch__c</summaryForeignKey>
+    <summaryOperation>count</summaryOperation>
+    <trackTrending>false</trackTrending>
+    <type>Summary</type>
+</CustomField>

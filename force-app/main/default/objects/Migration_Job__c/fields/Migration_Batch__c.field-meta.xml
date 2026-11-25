@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Migration_Batch__c</fullName>
+    <description>Batch this job currently belongs to. Reparentable, because retryFailed moves failed jobs into a new batch (DECISIONS D-18).</description>
+    <label>Migration Batch</label>
+    <referenceTo>Migration_Batch__c</referenceTo>
+    <relationshipLabel>Migration Jobs</relationshipLabel>
+    <relationshipName>Migration_Jobs</relationshipName>
+    <relationshipOrder>0</relationshipOrder>
+    <reparentableMasterDetail>true</reparentableMasterDetail>
+    <trackTrending>false</trackTrending>
+    <type>MasterDetail</type>
+    <writeRequiresMasterRead>false</writeRequiresMasterRead>
+</CustomField>

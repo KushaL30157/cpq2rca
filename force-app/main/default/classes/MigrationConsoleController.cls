@@ -1,0 +1,180 @@
+/**
+ * Server side of the Migration Console (spec 4.4). Basic version:
+ * - No eligibility logic yet (DECISIONS D-39): every quote is returned as eligible; the Python worker validates.
+ * - One job per CPQ quote (Idempotency_Key__c = CPQ quote Id), reused on every retry.
+ */
+public with sharing class MigrationConsoleController {
+
+    public static final Integer MAX_QUOTES = 2000;
+    // A job in one of these states blocks a new start for the same CPQ quote.
+    private static final Set<String> BLOCKING_STATUSES = new Set<String>{
+        'Queued', 'Extracting', 'Validating', 'Transforming', 'Loading', 'Succeeded'
+    };
+
+    public class QuoteRow {
+        @AuraEnabled public Id id;
+        @AuraEnabled public String name;
+        @AuraEnabled public String accountName;
+        @AuraEnabled public String status;
+        @AuraEnabled public Decimal netAmount;
+        @AuraEnabled public Decimal lineCount;
+        @AuraEnabled public Boolean eligible;
+        @AuraEnabled public String ineligibleReason;
+        @AuraEnabled public String migrationStatus;
+        @AuraEnabled public Id rcaQuoteId;
+    }
+
+    public class BatchStatus {
+        @AuraEnabled public Migration_Batch__c batch;
+        @AuraEnabled public List<Migration_Job__c> jobs;
+    }
+
+    /** Up to 200 CPQ quotes (Type = Quote). migrationFilter: Pending / Migrated / All (blank = All). */
+    @AuraEnabled(cacheable=true)
+    public static List<QuoteRow> getQuotes(String statusFilter, Id accountId, String migrationFilter) {
+        String soql = 'SELECT Id, Name, SBQQ__Status__c, SBQQ__Account__r.Name, SBQQ__NetAmount__c, SBQQ__LineItemCount__c'
+            + ' FROM SBQQ__Quote__c WHERE SBQQ__Type__c = \'Quote\'';
+        if (String.isNotBlank(statusFilter)) { soql += ' AND SBQQ__Status__c = :statusFilter'; }
+        if (accountId != null) { soql += ' AND SBQQ__Account__c = :accountId'; }
+        soql += ' ORDER BY CreatedDate DESC LIMIT 200';
+        List<SBQQ__Quote__c> quotes = Database.query(soql);
+
+        Map<String, Migration_Job__c> jobs = jobsByKey(quotes);
+        List<QuoteRow> rows = new List<QuoteRow>();
+        for (SBQQ__Quote__c q : quotes) {
+            Migration_Job__c job = jobs.get(String.valueOf(q.Id));
+            Boolean migrated = job != null && job.Status__c == 'Succeeded';
+            if (migrationFilter == 'Pending' && migrated) { continue; }
+            if (migrationFilter == 'Migrated' && !migrated) { continue; }
+
+            QuoteRow r = new QuoteRow();
+            r.id = q.Id;
+            r.name = q.Name;
+            r.accountName = q.SBQQ__Account__r?.Name;
+            r.status = q.SBQQ__Status__c;
+            r.netAmount = q.SBQQ__NetAmount__c;
+            r.lineCount = q.SBQQ__LineItemCount__c;
+            r.eligible = true;            // D-39: eligibility check comes later
+            r.ineligibleReason = null;
+            r.migrationStatus = job?.Status__c;
+            r.rcaQuoteId = job?.RCA_Quote__c;
+            rows.add(r);
+        }
+        return rows;
+    }
+
+    /** Creates a batch and its jobs, then dispatches the batch to the migration service. Returns the batch Id. */
+    @AuraEnabled
+    public static Id startMigration(List<Id> cpqQuoteIds) {
+        if (cpqQuoteIds == null || cpqQuoteIds.isEmpty()) { throw error('Select at least one quote.'); }
+        if (cpqQuoteIds.size() > MAX_QUOTES) { throw error('You can migrate at most ' + MAX_QUOTES + ' quotes at a time.'); }
+
+        Set<String> keys = new Set<String>();
+        for (Id i : cpqQuoteIds) { keys.add(String.valueOf(i)); }
+        Map<String, Migration_Job__c> existing = new Map<String, Migration_Job__c>();
+        for (Migration_Job__c j : [SELECT Id, Idempotency_Key__c, Status__c, Attempt__c FROM Migration_Job__c WHERE Idempotency_Key__c IN :keys]) {
+            existing.put(j.Idempotency_Key__c, j);
+        }
+        List<String> blocked = new List<String>();
+        for (Migration_Job__c j : existing.values()) {
+            if (BLOCKING_STATUSES.contains(j.Status__c)) { blocked.add(j.Idempotency_Key__c + ' (' + j.Status__c + ')'); }
+        }
+        if (!blocked.isEmpty()) { throw error('Already queued or migrated: ' + String.join(blocked, ', ')); }
+
+        Migration_Batch__c batch = new Migration_Batch__c(Status__c = 'Draft', Requested_By__c = UserInfo.getUserId());
+        insert batch;
+
+        List<Migration_Job__c> toInsert = new List<Migration_Job__c>();
+        List<Migration_Job__c> toUpdate = new List<Migration_Job__c>();
+        for (String key : keys) {
+            Migration_Job__c j = existing.get(key);
+            if (j == null) {
+                toInsert.add(new Migration_Job__c(Migration_Batch__c = batch.Id, CPQ_Quote__c = key,
+                    Idempotency_Key__c = key, Status__c = 'Queued', Attempt__c = 1));
+            } else {
+                toUpdate.add(requeue(j, batch.Id));   // a Failed job: same record, next attempt
+            }
+        }
+        insert toInsert;
+        update toUpdate;
+
+        System.enqueueJob(new MigrationDispatchQueueable(batch.Id));
+        return batch.Id;
+    }
+
+    /** Batch and its jobs, for polling. */
+    @AuraEnabled
+    public static BatchStatus getBatchStatus(Id batchId) {
+        BatchStatus s = new BatchStatus();
+        s.batch = [SELECT Id, Name, Status__c, Total_Jobs__c, Succeeded_Jobs__c, Failed_Jobs__c,
+                          Submitted_At__c, Completed_At__c, Service_Request_Id__c, Dispatch_Response__c
+                   FROM Migration_Batch__c WHERE Id = :batchId];
+        s.jobs = [SELECT Id, Name, CPQ_Quote__c, CPQ_Quote__r.Name, Status__c, Error_Code__c, Error_Message__c,
+                         RCA_Quote__c, Attempt__c, Migrated_Line_Count__c
+                  FROM Migration_Job__c WHERE Migration_Batch__c = :batchId ORDER BY Name];
+        return s;
+    }
+
+    /** Moves the failed jobs of a batch into a new batch (same job records) and dispatches it. Returns the new batch Id. */
+    @AuraEnabled
+    public static Id retryFailed(Id batchId) {
+        List<Migration_Job__c> failed = [SELECT Id, Attempt__c FROM Migration_Job__c
+                                         WHERE Migration_Batch__c = :batchId AND Status__c = 'Failed'];
+        if (failed.isEmpty()) { throw error('This batch has no failed jobs to retry.'); }
+
+        Migration_Batch__c batch = new Migration_Batch__c(Status__c = 'Draft', Requested_By__c = UserInfo.getUserId());
+        insert batch;
+        for (Migration_Job__c j : failed) { requeue(j, batch.Id); }
+        update failed;
+
+        System.enqueueJob(new MigrationDispatchQueueable(batch.Id));
+        return batch.Id;
+    }
+
+    /** Deletes a migrated RCA quote and marks its job Failed / DELETED_BY_USER, so the CPQ quote can be migrated again. */
+    @AuraEnabled
+    public static void deleteMigratedQuote(Id rcaQuoteId) {
+        if (!Schema.sObjectType.Quote.isDeletable()) { throw error('You do not have permission to delete quotes.'); }
+        List<Quote> quotes = [SELECT Id FROM Quote WHERE Id = :rcaQuoteId];
+        if (quotes.isEmpty()) { throw error('RCA quote not found: ' + rcaQuoteId); }
+
+        List<Migration_Job__c> jobs = [SELECT Id FROM Migration_Job__c WHERE RCA_Quote__c = :rcaQuoteId];
+        for (Migration_Job__c j : jobs) {
+            j.Status__c = 'Failed';
+            j.Error_Code__c = 'DELETED_BY_USER';
+            j.Error_Message__c = 'RCA quote ' + rcaQuoteId + ' deleted by ' + UserInfo.getName() + ' on ' + System.now().format();
+            j.RCA_Quote__c = null;
+        }
+        update jobs;
+        delete quotes;
+    }
+
+    // ---------- helpers ----------
+
+    private static Migration_Job__c requeue(Migration_Job__c j, Id batchId) {
+        j.Migration_Batch__c = batchId;
+        j.Status__c = 'Queued';
+        j.Attempt__c = (j.Attempt__c == null ? 1 : j.Attempt__c) + 1;
+        j.Error_Code__c = null;
+        j.Error_Message__c = null;
+        j.Started_At__c = null;
+        j.Completed_At__c = null;
+        return j;
+    }
+
+    private static Map<String, Migration_Job__c> jobsByKey(List<SBQQ__Quote__c> quotes) {
+        Set<String> keys = new Set<String>();
+        for (SBQQ__Quote__c q : quotes) { keys.add(String.valueOf(q.Id)); }
+        Map<String, Migration_Job__c> m = new Map<String, Migration_Job__c>();
+        for (Migration_Job__c j : [SELECT Idempotency_Key__c, Status__c, RCA_Quote__c FROM Migration_Job__c WHERE Idempotency_Key__c IN :keys]) {
+            m.put(j.Idempotency_Key__c, j);
+        }
+        return m;
+    }
+
+    private static AuraHandledException error(String message) {
+        AuraHandledException e = new AuraHandledException(message);
+        e.setMessage(message);   // so callers and tests can read getMessage()
+        return e;
+    }
+}

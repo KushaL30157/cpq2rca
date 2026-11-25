@@ -1,0 +1,103 @@
+"""CPQ rows -> RCA Quote / QuoteLineItem CSV rows (spec 6.2, 6.3). Pure functions. Basic version (D-50).
+Never sends ProductSellingModelId (comes from the PBE, D-2) or the standard Discount (D-6)."""
+import json
+from decimal import ROUND_HALF_UP, Decimal
+
+from app.migration.validate import QuoteCheck, ResolvedLine
+from app.migration.values import add_months_minus_day, day, fmt, number, text
+
+TWO = Decimal("0.01")
+SUBSCRIPTION_TYPES = {"TermDefined", "Evergreen"}
+
+
+def line_values(r: ResolvedLine, quote: dict) -> tuple[dict, Decimal]:
+    """Returns (QuoteLineItem row, line adjustment)."""
+    ln = r.line
+    qty = number(ln.get("SBQQ__Quantity__c"))
+    net_price = number(ln.get("SBQQ__NetPrice__c"))
+    net_total = number(ln.get("SBQQ__NetTotal__c"))
+
+    if qty and qty > 0:
+        unit = net_price or Decimal(0)
+        final = ((net_total or Decimal(0)) / qty).quantize(TWO, ROUND_HALF_UP)
+        adjustment = (net_total or Decimal(0)) - unit * qty
+    else:   # fallback, exactly as the current Apex (spec 6.3)
+        eff = number(ln.get("SBQQ__EffectiveQuantity__c"))
+        qty = eff if eff and eff > 0 else Decimal(1)
+        unit = net_price if net_price is not None else (number(ln.get("SBQQ__RegularPrice__c")) or Decimal(0))
+        if qty > 1:
+            unit = unit / qty
+        final, adjustment = unit, Decimal(0)
+
+    start = day(ln.get("SBQQ__EffectiveStartDate__c")) or day(ln.get("SBQQ__StartDate__c"))
+    row = {
+        "Quote.Legacy_Quote__c": quote["Id"],
+        "Legacy_Quote_Line__c": ln["Id"],
+        "Product2Id": r.rca_product_id,
+        "PricebookEntryId": r.pbe_id,
+        "Quantity": fmt(qty),
+        "UnitPrice": fmt(unit),
+        "CPQ_Final_Price__c": fmt(final),
+        "CPQ_Discount__c": fmt(number(ln.get("SBQQ__Discount__c"))),
+        "StartDate": start.isoformat() if start else None,
+    }
+
+    sub_type = text(ln.get("SBQQ__Product__r.SBQQ__SubscriptionType__c"))
+    is_subscription = (r.selling_model_type in SUBSCRIPTION_TYPES) or (
+        r.selling_model_type is None and sub_type is not None and sub_type != "One-time")
+    if is_subscription:
+        term = number(ln.get("SBQQ__SubscriptionTerm__c")) or number(quote.get("SBQQ__SubscriptionTerm__c"))   # D-54
+        term_int = int(term) if term and term > 0 else None
+        end = day(ln.get("SBQQ__EffectiveEndDate__c")) or day(ln.get("SBQQ__EndDate__c"))
+        if end is None and start and term_int:
+            end = add_months_minus_day(start, term_int)                                                    # D-53
+        row.update({"BillingFrequency": "Annual", "PeriodBoundary": "Anniversary",
+                    "EndDate": end.isoformat() if end else None,
+                    "SubscriptionTerm": str(term_int) if term_int else None})
+    return row, adjustment
+
+
+def quote_name(quote: dict) -> str:
+    name = quote.get("Name") or ""
+    if name.startswith("Q-"):
+        name = f"Quote for {quote.get('SBQQ__Account__r.Name') or ''} - {name}"
+    return name[:80]
+
+
+def transform_quote(quote: dict, check: QuoteCheck, job_id: str) -> tuple[dict, list[dict]]:
+    """Returns (Quote row, QuoteLineItem rows) for a quote that passed validation."""
+    lines, total_adjustment = [], Decimal(0)
+    for r in check.lines:
+        row, adj = line_values(r, quote)
+        lines.append(row)
+        total_adjustment += adj
+
+    q = lambda f: text(quote.get(f))   # noqa: E731
+    header = {
+        "Legacy_Quote__c": quote["Id"],
+        "Name": quote_name(quote),
+        "OpportunityId": q("SBQQ__Opportunity2__c"),
+        "Pricebook2Id": check.pricebook_id,
+        "CurrencyIsoCode": q("CurrencyIsoCode"),                       # D-3
+        "Status": q("SBQQ__Status__c"),
+        "ExpirationDate": q("SBQQ__ExpirationDate__c"),
+        "ContactId": q("SBQQ__PrimaryContact__c"),
+        "Email": q("SBQQ__PrimaryContact__r.Email"),
+        "Phone": q("SBQQ__PrimaryContact__r.Phone"),
+        "Fax": q("SBQQ__PrimaryContact__r.Fax"),
+        "Payment_Term__c": q("SBQQ__PaymentTerms__c"),
+        "IsMigrated__c": "false",
+        "Migration_Job__c": job_id,
+    }
+    for side in ("Billing", "Shipping"):
+        for part in ("Name", "Street", "City", "State", "PostalCode", "Country"):
+            header[f"{side}{part}"] = q(f"SBQQ__{side}{part}__c")
+    adj = total_adjustment.quantize(TWO, ROUND_HALF_UP)
+    if adj != 0:
+        header["Adjustment__c"] = fmt(adj)
+    return header, lines
+
+
+def snapshot(header: dict, lines: list[dict]) -> str:
+    """JSON for Migration_Job__c.Mapping_Snapshot__c."""
+    return json.dumps({"quote": header, "lines": lines}, indent=1)

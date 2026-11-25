@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ExtlClntAppGlobalOauthSettings xmlns="http://soap.sforce.com/2006/04/metadata">
+    <callbackUrl>http://localhost:1717/OauthRedirect</callbackUrl>
+    <certificate>-----BEGIN CERTIFICATE-----
+MIIC0TCCAbmgAwIBAgIJAKgr9eyVQr+tMA0GCSqGSIb3DQEBCwUAMCgxJjAkBgNV
+BAMTHWNwcTJyY2EtbWlncmF0aW9uLWludGVncmF0aW9uMB4XDTI2MTEyMzEwNTg0
+OFoXDTI4MTEyMzEwNTg0OFowKDEmMCQGA1UEAxMdY3BxMnJjYS1taWdyYXRpb24t
+aW50ZWdyYXRpb24wggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQDMOe1w
+3TcCx1LG5Krthx66vmge6P2KJUniyIYmet2UfmyiHSQM/6M1iksWbHrq3bwyQ3Br
+9f1rxPEauAGezKc4UQz3vXbE+lIM5jkrolhW/maUeCrFWyIPmJ4Kox/BjSDi4d+X
+BbPN/CR0p0gbg8sygQPt2V/BAj6PR8mbmb2itE5FAHEITAhkMqquIjl06QE7POj5
+2pdha/U2bZ/Cn/sWqvEe1WWz1yo0Y3ulzHbTzMOi67lfkWuJdX7f9GDgLzDyEDSG
+KNQp4w9yO74KRFNHE9WPMcxrS4F5xM32LEpI56V7sfe2eAuilULh/V9r0Q5PQxgb
+JDYWbrF/dab82VVNAgMBAAEwDQYJKoZIhvcNAQELBQADggEBAC/FLVIEt9J+ybZq
+eUr2FLmosboRXC/hmt/kMDbuSqBNnU1cyarou9CUPdiqcprWwidyLe2RIitXNWFt
+atP99v4GdQQvOjvPy5cXg45+cztBp15xDaLdOekbrqY/3Ereb0jy6o1IgSda8SJF
+bOH2YjeyNcWe5FXFb2qky9uolUkomHXWeKmtbguOJp5HGGuIsyQuKbBYNKUn+NHP
+iNV9rcKualG87+pvts5257Ekhny0oChuxVRUuGsZoja1XbCMaBk1ZZlkxBqmlys0
+I4f3vRqm8MpH7MzfkUpymItFD2MMy31EVc1AsyhRWIeZ+bZtfU7wlGfp+5eoLfbE
+oC/asng=
+-----END CERTIFICATE-----</certificate>
+    <externalClientApplication>Migration_Integration</externalClientApplication>
+    <isClientCredentialsFlowEnabled>false</isClientCredentialsFlowEnabled>
+    <isCodeCredFlowEnabled>false</isCodeCredFlowEnabled>
+    <isCodeCredPostOnly>false</isCodeCredPostOnly>
+    <isConsumerSecretOptional>true</isConsumerSecretOptional>
+    <isDPopEnabled>false</isDPopEnabled>
+    <isDeviceFlowEnabled>false</isDeviceFlowEnabled>
+    <isEnforceRefreshTokenTTL>true</isEnforceRefreshTokenTTL>
+    <isIntrospectAllTokens>false</isIntrospectAllTokens>
+    <isMtlsEnabled>false</isMtlsEnabled>
+    <isNamedUserJwtEnabled>true</isNamedUserJwtEnabled>
+    <isPkceRequired>false</isPkceRequired>
+    <isRefreshTokenRotationEnabled>false</isRefreshTokenRotationEnabled>
+    <isSecretRequiredForRefreshToken>false</isSecretRequiredForRefreshToken>
+    <isSecretRequiredForTokenExchange>false</isSecretRequiredForTokenExchange>
+    <isTokenExchangeEnabled>false</isTokenExchangeEnabled>
+    <label>Migration_Integration_glbloauth</label>
+    <shouldRotateConsumerKey>false</shouldRotateConsumerKey>
+    <shouldRotateConsumerSecret>false</shouldRotateConsumerSecret>
+</ExtlClntAppGlobalOauthSettings>
