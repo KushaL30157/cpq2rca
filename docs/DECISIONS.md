@@ -12,6 +12,8 @@ Every deviation from the spec, every ambiguity that was resolved, and every find
 
 **Target org:** `cpq2rca` (`00DdN000012SXAg`) only. `tvrlmsales` is a separate org and must never be changed.
 
+**Reserved Ids:** D-68 … D-73 are used by Phase 13 (Docker / cloud hosting) on the unmerged branch `phase13-docker-hosting`. New decisions on `main` start at **D-74**, so the two never clash.
+
 | Id | Date | Phase | Decision | Reason / evidence |
 |---|---|---|---|---|
 | D-1 | 2026-11-24 | 0 | Target org is `cpq2rca`; use API **v68.0** (`SF_API_VERSION=v68.0`), not the v66.0 in spec §5.2 | Matches `sfdx-project.json` and the org |

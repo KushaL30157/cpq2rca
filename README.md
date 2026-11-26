@@ -52,6 +52,8 @@ powershell -ExecutionPolicy Bypass -File scripts\phase8\Set-ServiceEndpoint.ps1 
 ```
 Deploying the metadata: `sf project deploy start --source-dir force-app --target-org cpq2rca`.
 
+**Docker / cloud hosting** is parked on the branch `phase13-docker-hosting` (built, CI-tested, not merged; the hosting decision is deferred). Until then, the tunnel above is how Salesforce reaches the service.
+
 More use cases (retry, delete and re-migrate, product mapping, re-seeding, tests, troubleshooting): **[docs/How-To.md](docs/How-To.md)**.
 
 ## Documentation
