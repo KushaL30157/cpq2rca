@@ -24,6 +24,7 @@
 | 12 | End-to-end acceptance; 25-quote volume run; documentation | [Phase-12](phases/Phase-12-E2E-Acceptance.md) |
 | 14 | Reprice research: why migrated quotes show the "Refresh" banner, every reprice API, org tests of Place Sales Transaction, Python design proposal | [Phase-14](phases/Phase-14-Reprice-Research.md) |
 | 15 | Reprice implementation: Place Sales Transaction after each batch (automatic) and via `POST /v1/reprices`; 3 job tracking fields | [Phase-15](phases/Phase-15-Reprice-Implementation.md) |
+| 16 | Reprice status + progress in the console, success from the API response (sync, plus async via tracker), end to end from Migrate Selected: 500 quotes in 8 min 49 s | [Phase-16](phases/Phase-16-Reprice-Status-E2E.md) |
 
 Cross-cutting docs:
 - [Connectivity-and-Auth.md](Connectivity-and-Auth.md)
@@ -67,6 +68,7 @@ Cross-cutting docs:
 | B18 | Cosmetic: the MULTI_YEAR message says "Segment index 2.0" | Cosmetic | `validate.py` |
 | B19 | The org flow overwrites the migrated billing/shipping address with the Opportunity Account's | Accepted (D-4) | Flow `RLM_Update_Quote_Billing_Info_From_Opportunity_Account` |
 | B20 | Phase-2 scope from the spec: bundles, attributes, MDQ/ramps, amendments/renewals, Orders/Contracts/Assets, Platform Event push to the LWC (repricing moved to B21) | Out of scope for v1 (spec §13) | — |
-| B21 | ~~Reprice migrated quotes~~ **done in Phase 15** (automatic after each batch + `POST /v1/reprices`). Still open: the one-time backfill of the 480 unpriced volume quotes (`Invoke-Reprice.ps1 -AllUnpriced`), a console button / batch counts, and the async path for large quotes | Phase 15 basic version | `app/sf/rca.py`, `app/migration/reprice.py`, `workers/tasks.py` |
+| B21 | ~~Reprice migrated quotes~~ **done in Phases 15–16** (automatic after each batch, batch status + progress in the console). Still open: a console **Reprice** button (custom reprice via `/v1/reprices`), and a live test of the async path on an org with large-transaction pricing | Phase 15 basic version | `app/sf/rca.py`, `app/migration/reprice.py`, `workers/tasks.py` |
 | B22 | Product Discovery / Decision Tables for the migrated products, so a reprice can run with configuration validation on | `configurationMethod = Skip` for now (D-78) | Org setup (Decision Tables refresh, catalog) |
+| B24 | **Proper logging**: a structured, rotated Python log, and Salesforce-side logging (a log object or batch log) | Deferred by you (2026-11-26) | `app/core/logging.py`; a new object or batch field |
 | B23 | Optional: `CPQ_Final_Price__c` as a context attribute + a pricing-procedure step (your approach) | Not needed today: the CPQ price is kept by a Force reprice (D-77) | `RLM_SalesTransactionContext`, a new version of `RLM_DefaultPricingProcedure` |

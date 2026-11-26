@@ -99,7 +99,7 @@ See [Connectivity-and-Auth.md §4](Connectivity-and-Auth.md).
 | Quote still shows "The prices aren't up to date … Refresh" | Its job's `Reprice_Status__c` is not `Succeeded`. Read `Reprice_Error__c`, then re-run §12 for that batch, or click Refresh on the quote |
 | Jobs left with `Reprice_Status__c = Queued` | The service restarted during a reprice. Re-run §12 with `-BatchId` |
 
-## 12. Reprice migrated quotes (Phase 15)
+## 12. Reprice migrated quotes (Phases 15–16)
 - **Automatic:** after every batch, the service reprices the batch's Succeeded quotes (Place Sales Transaction, Force pricing, configuration skipped).
   - The results go to the job fields `Reprice_Status__c` / `Reprice_Error__c` / `Repriced_At__c`.
   - The job and batch status do not change.
@@ -112,4 +112,8 @@ powershell -ExecutionPolicy Bypass -File scripts\phase15\Invoke-Reprice.ps1 -Job
 ```
 - **Progress:** `migration-service\data\uvicorn.log` ("reprice … finished: {…}").
 - **Check:** `SELECT Reprice_Status__c, COUNT(Id) FROM Migration_Job__c WHERE Migration_Batch__c = '<id>' GROUP BY Reprice_Status__c`.
-- **Speed:** ~2.5 s per quote. Quotes of one Opportunity run one after another; 5 Opportunities run in parallel (`REPRICE_CONCURRENCY`).
+- **In the console:** a second progress bar "Reprice" and the timing line "Migration | Reprice | Total"; the job table shows Reprice Status / Reprice Error. Polling stops when the batch reprice status is Completed / Completed With Errors / Skipped.
+- **Success rule:** the API response only (`isSuccess: true`, no `errorResponse`). An async response is followed through its `AsyncOperationTracker` (`Reprice_Tracker_Id__c`). **No retry:** re-run failures with the script above.
+- **What `Invoke-Reprice.ps1` is for:** not needed in the normal flow (Migrate Selected reprices by itself). It is only for re-runs, or for quotes migrated before Phase 15.
+- **Speed:** MB-00023 repriced 500 quotes in 6 min 06 s (5 in parallel, ~3.6 s per call). `REPRICE_CONCURRENCY` sets the parallelism.
+- **Re-run the 500-quote end-to-end test:** run `sf apex run --file scripts/apex/phase16_reset_volume.apex --target-org cpq2rca` until it prints DONE, then select the 500 volume quotes in the console (Shift-click, not select-all: MIGTEST Q1 is already migrated) → Migrate Selected.

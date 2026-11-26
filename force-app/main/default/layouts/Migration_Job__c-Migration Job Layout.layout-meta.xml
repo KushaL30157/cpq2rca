@@ -90,6 +90,10 @@
                 <behavior>Edit</behavior>
                 <field>Reprice_Error__c</field>
             </layoutItems>
+            <layoutItems>
+                <behavior>Edit</behavior>
+                <field>Reprice_Tracker_Id__c</field>
+            </layoutItems>
         </layoutColumns>
         <style>OneColumn</style>
     </layoutSections>

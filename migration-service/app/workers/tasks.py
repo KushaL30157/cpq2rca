@@ -47,7 +47,7 @@ def _set_batch_quietly(batch_id: str, sf: SalesforceClient | None = None, **fiel
 
 
 # ---------------- Reprice (Phase 15/16) ----------------
-PROGRESS_FLUSH = 25          # write interim Succeeded results in groups of this size (console progress bar)
+PROGRESS_FLUSH = 25          # write final job results in groups of this size (console progress bar)
 
 
 def reprice_key(batch_id: str | None, job_ids: list[str]) -> str:
@@ -101,34 +101,37 @@ def run_reprice(key: str, batch_id: str | None = None, job_ids: list[str] | None
         if not todo:
             batch_final = "Skipped" if not counts["Skipped"] else "Completed"
             return counts
-        status.update_jobs(sf, [{"Id": it.job_id, "Reprice_Status__c": "Queued", "Reprice_Error__c": None} for it in todo])
+        status.update_jobs(sf, [{"Id": it.job_id, "Reprice_Status__c": "Queued", "Reprice_Error__c": None,
+                                 "Reprice_Tracker_Id__c": None} for it in todo])
 
-        # live progress for the console: API successes are written in groups; the final check below decides
-        progress, plock = [], threading.Lock()
+        # Final results are written as they arrive, in groups of PROGRESS_FLUSH (console progress bar).
+        buffer, block = [], threading.Lock()
 
-        def on_call(job_id: str, result) -> None:
-            if not result.ok:
-                return
-            with plock:
-                progress.append({"Id": job_id, "Reprice_Status__c": "Succeeded", "Repriced_At__c": status.now()})
-                ready = progress[:] if len(progress) >= PROGRESS_FLUSH else []
+        def write(updates: list[dict], force: bool = False) -> None:
+            with block:
+                buffer.extend(updates)
+                ready = buffer[:] if force or len(buffer) >= PROGRESS_FLUSH else []
                 if ready:
-                    progress.clear()
+                    buffer.clear()
             if ready:
                 try:
                     status.update_jobs(sf, ready)
                 except Exception:
-                    log.exception("reprice %s: progress update failed (final update follows)", key)
+                    log.exception("reprice %s: job update of %d rows failed", key, len(ready))
+
+        def on_result(job_id: str, o: reprice.RepriceOutcome) -> None:
+            write([{"Id": job_id, "Reprice_Status__c": "Succeeded" if o.ok else "Failed",
+                    "Reprice_Error__c": o.error, "Repriced_At__c": status.now()}])
+
+        def on_async(job_id: str, tracker_id: str) -> None:
+            write([{"Id": job_id, "Reprice_Status__c": "In Progress", "Reprice_Tracker_Id__c": tracker_id}], force=True)
 
         outcomes = reprice.reprice_quotes(sf, todo, s.reprice_concurrency, s.reprice_timeout_s,
-                                          s.reprice_pricing_pref, s.reprice_config_method, on_call=on_call)
-        updates = []
-        for job_id, o in outcomes.items():
-            result = "Succeeded" if o.ok else "Failed"
-            counts[result] += 1
-            updates.append({"Id": job_id, "Reprice_Status__c": result, "Reprice_Error__c": o.error,
-                            "Repriced_At__c": status.now()})
-        status.update_jobs(sf, updates)
+                                          s.reprice_pricing_pref, s.reprice_config_method, s.reprice_poll_s,
+                                          s.reprice_async_timeout_s, on_result=on_result, on_async=on_async)
+        write([], force=True)                      # flush the rest
+        for o in outcomes.values():
+            counts["Succeeded" if o.ok else "Failed"] += 1
         batch_final = "Completed With Errors" if counts["Failed"] else "Completed"
         return counts
     except Exception:

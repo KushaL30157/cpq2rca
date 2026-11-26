@@ -1,5 +1,11 @@
-"""RCA Place Sales Transaction: the one API used to reprice a migrated quote (Phase 14 D-75, Phase 15).
-Header-only graph (Quote, method PATCH) -> config (skipped) -> pricing procedure -> tax -> save."""
+"""RCA Place Sales Transaction: the one API used to reprice a migrated quote (Phase 14 D-75, Phase 15/16).
+Header-only graph (Quote, method PATCH) -> config (skipped) -> pricing procedure -> tax -> save.
+
+The response alone decides the result (Phase 16, D-89):
+- sync success : HTTP 2xx, isSuccess true, errorResponse empty, no tracker reference
+- async        : the same, plus a reference to an AsyncOperationTracker (key prefix 16P) -> poll the tracker
+- failure      : anything else (isSuccess false, errors, HTTP 4xx/5xx, timeout, network error). No retry."""
+import re
 import time
 from dataclasses import dataclass, field
 
@@ -8,6 +14,9 @@ import httpx
 from app.sf.auth import SalesforceClient
 
 PLACE_PATH = "connect/rev/sales-transaction/actions/place"
+TRACKER_PREFIX = "16P"                     # AsyncOperationTracker key prefix in this org
+_TRACKER_URL = re.compile(r"/sobjects/AsyncOperationTracker/([a-zA-Z0-9]{15}(?:[a-zA-Z0-9]{3})?)")
+_TRACKER_ID = re.compile(rf"^{TRACKER_PREFIX}[a-zA-Z0-9]{{12}}(?:[a-zA-Z0-9]{{3}})?$")
 
 
 @dataclass
@@ -15,6 +24,16 @@ class PlaceResult:
     ok: bool
     errors: list[str] = field(default_factory=list)
     ms: int = 0
+    http_status: int | None = None
+    tracker_id: str | None = None          # set only when Salesforce processes the reprice asynchronously
+
+    @property
+    def is_async(self) -> bool:
+        return self.ok and bool(self.tracker_id)
+
+    def error_text(self) -> str:
+        prefix = f"HTTP {self.http_status}: " if self.http_status else ""
+        return prefix + ("; ".join(self.errors) or "unknown error")
 
 
 def place_body(quote_id: str, pricing_pref: str = "Force", config_method: str = "Skip") -> dict:
@@ -33,18 +52,41 @@ def place_body(quote_id: str, pricing_pref: str = "Force", config_method: str = 
     }
 
 
+def find_tracker(body) -> str | None:
+    """An AsyncOperationTracker reference anywhere in the response: a .../sobjects/AsyncOperationTracker/<Id> URL
+    (e.g. under statusURL / trackerUrl) or a bare 16P Id. No async response has been seen in cpq2rca yet (Phase 16
+    A16-1: even 1000 lines ran synchronously), so the key is not hard-coded."""
+    if isinstance(body, dict):
+        values = body.values()
+    elif isinstance(body, list):
+        values = body
+    else:
+        values = [body]
+    for v in values:
+        if isinstance(v, (dict, list)):
+            found = find_tracker(v)
+            if found:
+                return found
+        elif isinstance(v, str):
+            m = _TRACKER_URL.search(v)
+            if m:
+                return m.group(1)
+            if _TRACKER_ID.match(v):
+                return v
+    return None
+
+
 def parse_response(status_code: int, body) -> PlaceResult:
-    """Success needs HTTP 2xx AND isSuccess: a failed reprice comes back as 200 + errorResponse (D-76)."""
     if isinstance(body, list):                                   # e.g. 400 [{"errorCode","message"}]
-        return PlaceResult(False, [f"{e.get('errorCode')}: {e.get('message')}" for e in body if isinstance(e, dict)]
-                           or [f"HTTP {status_code}"])
+        errors = [f"{e.get('errorCode')}: {e.get('message')}" for e in body if isinstance(e, dict)]
+        return PlaceResult(False, errors or ["no error details"], http_status=status_code)
     if not isinstance(body, dict):
-        return PlaceResult(False, [f"HTTP {status_code}: {str(body)[:500]}"])
+        return PlaceResult(False, [str(body)[:500] or "empty response"], http_status=status_code)
     errors = [f"{e.get('errorCode')}: {e.get('message')}" for e in body.get("errorResponse") or []]
-    ok = 200 <= status_code < 300 and bool(body.get("isSuccess"))
-    if not ok and not errors:
-        errors = [f"HTTP {status_code}, isSuccess={body.get('isSuccess')}"]
-    return PlaceResult(ok, errors)
+    ok = 200 <= status_code < 300 and body.get("isSuccess") is True and not errors
+    if not ok:
+        return PlaceResult(False, errors or [f"isSuccess={body.get('isSuccess')}"], http_status=status_code)
+    return PlaceResult(True, http_status=status_code, tracker_id=find_tracker(body))
 
 
 def place_sales_transaction(sf: SalesforceClient, quote_id: str, pricing_pref: str = "Force",

@@ -27,7 +27,8 @@ This file is the execution and tracking plan. The spec stays the source of truth
 | 12 | End-to-end acceptance + docs, basic: [doc](phases/Phase-12-E2E-Acceptance.md) · [summary + backlog](Project-Summary.md) | All | 1–11 | ✅ 2026-11-25 |
 | 13 | Container & cloud hosting, basic: doc and code on branch `phase13-docker-hosting` (not merged) | Python / ops | 8–12 | ⏸ 2026-11-26 parked: CI green, hosting decision deferred |
 | 14 | RCA reprice: API research, org tests, Python design proposal: [doc](phases/Phase-14-Reprice-Research.md) | Research / design | 1–12 | ✅ 2026-11-26 |
-| 15 | Reprice implementation: automatic after each batch + `POST /v1/reprices` backfill, basic: [doc](phases/Phase-15-Reprice-Implementation.md) | Python + SF metadata | 14 | ✅ 2026-11-26 (full backfill pending your OK) |
+| 15 | Reprice implementation: automatic after each batch + `POST /v1/reprices` backfill, basic: [doc](phases/Phase-15-Reprice-Implementation.md) | Python + SF metadata | 14 | ✅ 2026-11-26 |
+| 16 | Reprice status in the console, response-based success (sync + async), 500-quote E2E: [doc](phases/Phase-16-Reprice-Status-E2E.md) | Python + SF metadata + LWC | 15 | ✅ 2026-11-26 (MB-00023: 500/500 in 8 min 49 s) |
 
 Status legend: ☐ not started · ◐ in progress · ✅ done (all exit tests pass) · ⛔ blocked · ⏸ parked (built, decision deferred)
 

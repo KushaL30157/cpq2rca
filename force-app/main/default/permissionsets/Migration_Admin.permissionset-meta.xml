@@ -177,6 +177,11 @@
     </fieldPermissions>
     <fieldPermissions>
         <editable>true</editable>
+        <field>Migration_Job__c.Reprice_Tracker_Id__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
         <field>Migration_Job__c.Started_At__c</field>
         <readable>true</readable>
     </fieldPermissions>

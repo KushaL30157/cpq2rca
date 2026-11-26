@@ -35,6 +35,8 @@ class Settings(BaseSettings):
     reprice_timeout_s: float = 60
     reprice_pricing_pref: str = "Force"
     reprice_config_method: str = "Skip"
+    reprice_poll_s: float = 5             # async only: how often the AsyncOperationTracker records are polled
+    reprice_async_timeout_s: float = 600  # async only: give up (Failed / ASYNC_TIMEOUT) after this long
 
     def consumer_key(self) -> str:
         if self.sf_client_id:

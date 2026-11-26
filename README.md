@@ -65,7 +65,7 @@ More use cases (retry, delete and re-migrate, product mapping, re-seeding, tests
 | [docs/How-To.md](docs/How-To.md) | Step-by-step use cases |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Decision log D-1… (every deviation and finding) |
 | [docs/RCA_Migration_Phased_Plan.md](docs/RCA_Migration_Phased_Plan.md) | 13-phase plan and tracker |
-| [docs/phases/](docs/phases/) | One doc per phase (0–12, 14, 15), with test evidence. Phase 14 = reprice research (why migrated quotes show "Refresh"); Phase 15 = the reprice after each batch + `POST /v1/reprices` |
+| [docs/phases/](docs/phases/) | One doc per phase (0–12, 14–16), with test evidence. Phase 14 = reprice research (why migrated quotes show "Refresh"); 15 = the reprice after each batch + `POST /v1/reprices`; 16 = reprice status in the console + the 500-quote end-to-end run |
 | [docs/RCA_Python_Migration_Build_Prompt.md](docs/RCA_Python_Migration_Build_Prompt.md) | The original specification |
 
 ## Ground rules
