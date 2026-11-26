@@ -166,6 +166,7 @@ T14-10 (the prototype) was therefore **not run**. It also changes org configurat
 **Not yet confirmed visually:** that the banner is gone in the UI on a repriced quote. Please open Q-00051 to check.
 
 ## 6. Python design proposal (for discussion, not built)
+> **Note:** what was built differs. Phase 15 built this proposal. Phase 16 then removed the Opportunity grouping and the status check / re-run (D-89, D-90): success comes from the API response, and only async responses are polled (via `AsyncOperationTracker`). See [Phase 16](Phase-16-Reprice-Status-E2E.md).
 **Shape:** a **Stage E "Reprice"** after Stage D, in [load.py](../../migration-service/app/migration/load.py) or [workers/tasks.py](../../migration-service/app/workers/tasks.py). The same code is also callable on its own for already-migrated quotes (~490 still unpriced).
 
 ```text

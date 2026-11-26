@@ -4,6 +4,11 @@
 
 **Status (2026-11-25):** all 13 phases are done as a **basic, working, positive-flow version**, verified end to end in the `cpq2rca` org (see [Phase 12](phases/Phase-12-E2E-Acceptance.md)).
 
+**Update (2026-11-26), Phases 14–16 (reprice):**
+- Migrated quotes are now **repriced in RCA automatically** after each batch (Place Sales Transaction), so they no longer show the "Refresh" banner.
+- The console shows the reprice status and progress.
+- **End to end from Migrate Selected: 500 quotes migrated + repriced in 8 min 49 s** (MB-00023, [Phase 16](phases/Phase-16-Reprice-Status-E2E.md)).
+
 **Parked work (2026-11-26):** Phase 13, *Docker / cloud hosting*, is built and CI-tested on the branch **`phase13-docker-hosting`**, but **not merged**, because the hosting decision is deferred. `main` keeps the local service + Cloudflare quick tunnel. The full write-up, with the hosting options, the GitHub Actions deploy plan, the E2E test and the rollback, is in `docs/phases/Phase-13-Docker-Cloud-Hosting.md` on that branch.
 
 ## 1. What we built

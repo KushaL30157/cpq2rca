@@ -32,11 +32,12 @@ powershell -ExecutionPolicy Bypass -File scripts\phase8\Stop-LocalService.ps1
 |---|---|
 | `GET /healthz` | 200 `{"status":"ok"}` |
 | `POST /oauth/token` | Client Credentials (form fields or HTTP Basic). Returns a 1-hour bearer token; Salesforce's External Credential calls it |
-| `POST /v1/migrations` | Bearer required; spec §5.1 body. Returns **202** `{requestId, accepted}`; a repeated `batchId` returns **409** with the original `requestId`. The pipeline runs in the background |
+| `POST /v1/migrations` | Bearer required; spec §5.1 body. Returns **202** `{requestId, accepted}`; a repeated `batchId` returns **409** with the original `requestId`. The pipeline runs in the background, then the batch is **repriced** (Phases 15–16) |
+| `POST /v1/reprices` | Bearer required; `{batchId?, jobIds? (≤ 2000), onlyUnpriced = true}`. Reprices Succeeded jobs' RCA quotes (re-runs, backfill). **202** `{requestId, accepted}`; **409** while the same target runs; 422; 401. Script: `scripts/phase15/Invoke-Reprice.ps1` |
 
 ## Test
 ```powershell
-.\.venv\Scripts\python -m pytest                                  # offline: gateway, validate, transform (never calls the org)
+.\.venv\Scripts\python -m pytest                                  # offline: gateway, validate, transform, reprice (never calls the org)
 .\.venv\Scripts\python -m pytest -m live -o addopts=""            # live, against cpq2rca as the integration user
 ```
 
@@ -45,15 +46,17 @@ powershell -ExecutionPolicy Bypass -File scripts\phase8\Stop-LocalService.ps1
 |---|---|
 | `app/api/` | FastAPI app, schemas, SQLite idempotency store (`data/requests.db`) |
 | `app/core/config.py` | Settings (from `.env`) |
-| `app/workers/tasks.py` | `run_batch` (chunks of `CHUNK_SIZE`) → `migrate_chunk` (the whole pipeline, with status updates at each stage) |
+| `app/workers/tasks.py` | `run_batch` (chunks of `CHUNK_SIZE`) → `migrate_chunk` (the whole pipeline, with status updates at each stage) → `run_reprice` (after the last chunk; also behind `/v1/reprices`) |
 | `app/migration/extract.py` | The 7 Bulk queries (a)–(g) → rows + `Catalog` |
 | `app/migration/validate.py`, `catalog.py`, `values.py`, `codes.py` | Spec §2 rules + §6.1 mapping (pure) |
 | `app/migration/transform.py` | Spec §6.2/§6.3 → Quote/QLI CSV rows + snapshot (pure) |
 | `app/migration/load.py` | Bulk ingest stages A (upsert Quote), B (upsert QLI), C (compensating delete), D (`IsMigrated__c = true`) |
 | `app/migration/status.py` | Job/batch status callbacks (sObject Collections PATCH) |
+| `app/migration/reprice.py` | Reprice orchestration: `REPRICE_CONCURRENCY` calls in parallel, success from the API response, async trackers polled (`AsyncOperationTracker`), no retry |
 | `app/sf/auth.py` | JWT Bearer login as the integration user; `SalesforceClient` (re-logs in once on 401) |
 | `app/sf/bulk.py` | Bulk API 2.0 `query()` / `ingest()` |
 | `app/sf/rest.py` | `query()` (tracking data) and `patch_records()` (sObject Collections) |
+| `app/sf/rca.py` | Place Sales Transaction call (Force pricing, configuration skipped, header-only graph) and response classification: sync success / async (tracker) / failure |
 | `data/` | Runtime files (gitignored): logs, tunnel URL, pids, idempotency DB |
 
 APIs and data flow: [../docs/Data-Flow-and-APIs.md](../docs/Data-Flow-and-APIs.md). Auth: [../docs/Connectivity-and-Auth.md](../docs/Connectivity-and-Auth.md).

@@ -11,6 +11,7 @@ flowchart TB
   B --> C["3 TRANSFORM<br/>spec 6.2 header / 6.3 lines (pure)"]
   C --> D["4 LOAD (Bulk API 2.0 ingest)<br/>A upsert Quote -> B upsert QLI -> C delete broken quotes -> D IsMigrated=true"]
   D --> E["5 CALLBACK<br/>sObject Collections PATCH on jobs + batch"]
+  E -->|after the last chunk| F["6 REPRICE (Phases 15-16)<br/>Place Sales Transaction per quote, 5 in parallel<br/>success from the API response"]
 ```
 
 Code: [workers/tasks.py](../migration-service/app/workers/tasks.py) (`migrate_chunk`) calls [extract.py](../migration-service/app/migration/extract.py), [validate.py](../migration-service/app/migration/validate.py), [transform.py](../migration-service/app/migration/transform.py), [load.py](../migration-service/app/migration/load.py) and [status.py](../migration-service/app/migration/status.py).
@@ -97,10 +98,10 @@ Code: [workers/tasks.py](../migration-service/app/workers/tasks.py) (`migrate_ch
 | # | Method | Path | Purpose | Code |
 |---|---|---|---|---|
 | S14 | POST | `/services/data/v68.0/connect/rev/sales-transaction/actions/place` `{"pricingPref":"Force","configurationPref":{"configurationMethod":"Skip",…},"graph":{… Quote, method PATCH, id …}}` | Reprice one migrated quote (pricing procedure + tax + save); success needs `isSuccess` | `sf/rca.py` `place_sales_transaction` ([Phase 14](phases/Phase-14-Reprice-Research.md) §3.1) |
-| S15 | GET | `/services/data/v68.0/query?q=SELECT Id, CalculationStatus FROM Quote WHERE Id IN (…)` (≤ 200 ids) | Verify the reprice; find quotes stuck in `Saving` | `migration/reprice.py` `fetch_statuses` |
+| S15 | GET | `/services/data/v68.0/query?q=SELECT Id, Status, FinishedAt, FailedJobItems, Response FROM AsyncOperationTracker WHERE Id IN (…)` (≤ 200 ids) | **Async responses only**: poll the trackers until Completed / CompletedWithFailures / Failure (5 s, 600 s timeout). A sync success is final from the response; the Quote is never re-checked (D-90) | `migration/reprice.py` `fetch_trackers` |
 | S16 | GET | `/services/data/v68.0/query?q=SELECT Id, Reprice_Status__c, RCA_Quote__c, RCA_Quote__r.OpportunityId, RCA_Quote__r.CalculationStatus FROM Migration_Job__c WHERE Status__c = 'Succeeded' AND …` | Select the jobs to reprice | `workers/tasks.py` `select_reprice_jobs` |
 
-The job results (`Reprice_Status__c`, `Reprice_Error__c`, `Repriced_At__c`) are written with S12.
+The job results (`Reprice_Status__c`, `Reprice_Error__c`, `Repriced_At__c`, `Reprice_Tracker_Id__c`) and the batch reprice fields (`Reprice_Status__c`, `Reprice_Started_At__c`, `Reprice_Completed_At__c`) are written with S12. Success rule: HTTP 2xx + `isSuccess: true` + empty `errorResponse` ([Phase 16](phases/Phase-16-Reprice-Status-E2E.md) §2.1).
 
 ### 5.2 APIs called by Salesforce
 | # | Method | Path | Purpose | Code |

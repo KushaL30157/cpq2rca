@@ -5,7 +5,11 @@ This project migrates legacy **Salesforce CPQ quotes** (`SBQQ__Quote__c` / `SBQQ
 - A **Python service** does the work with **Bulk API 2.0**.
 - Every quote is tracked in Salesforce (batch → job → RCA quote → Bulk job ids → mapping snapshot).
 
-**Status:** basic, working version, verified end to end in the org **`cpq2rca`** (2026-11-25). See [docs/Project-Summary.md](docs/Project-Summary.md) for what was built and what is kept for the future.
+**Status:** basic, working version, verified end to end in the org **`cpq2rca`** (2026-11-25).
+
+**Update (2026-11-26):** migrated quotes are now **repriced in RCA** automatically after each batch, with the reprice status shown in the console. 500 quotes take 8 min 49 s end to end ([Phase 16](docs/phases/Phase-16-Reprice-Status-E2E.md)).
+
+See [docs/Project-Summary.md](docs/Project-Summary.md) for what was built and what is kept for the future.
 
 ## Architecture
 ```mermaid

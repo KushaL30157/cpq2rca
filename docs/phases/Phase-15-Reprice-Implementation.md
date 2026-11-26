@@ -5,6 +5,7 @@
 | **Status** | ✅ Built and tested live (2026-11-26). The full backfill of the 480 remaining unpriced quotes is **not run yet** (waiting for your OK) |
 | **Why** | Bulk-loaded quotes are never priced, so they show "The prices aren't up to date … Refresh" ([Phase 14](Phase-14-Reprice-Research.md), D-74) |
 | **Decisions** | D-83…D-88 in [DECISIONS.md](../DECISIONS.md) |
+| **Superseded in part by [Phase 16](Phase-16-Reprice-Status-E2E.md)** | The **Opportunity grouping** and the **Quote status check + one re-run** described below were removed in Phase 16 (D-89, D-90). Success now comes from the API response; async responses are followed through their tracker; there is no retry. The rest (endpoint, job fields, automatic run after the batch) still applies |
 
 ## 1. Your decisions (2026-11-26)
 - **One Salesforce write call per quote:** `POST /services/data/v68.0/connect/rev/sales-transaction/actions/place`, `pricingPref = Force`, `configurationMethod = Skip`, header-only graph.
