@@ -25,9 +25,9 @@ This file is the execution and tracking plan. The spec stays the source of truth
 | 10 | Pipeline pure logic: validate + transform, basic: [doc](phases/Phase-10-Validate-Transform.md) | Python | 8 | ✅ 2026-11-24 |
 | 11 | Pipeline I/O: extract, load A–D, callback, basic: [doc](phases/Phase-11-Pipeline.md) | Python | 9, 10 | ✅ 2026-11-25 |
 | 12 | End-to-end acceptance + docs, basic: [doc](phases/Phase-12-E2E-Acceptance.md) · [summary + backlog](Project-Summary.md) | All | 1–11 | ✅ 2026-11-25 |
-| 13 | Container & cloud hosting, basic (one container, cloud-neutral; D-68): [doc](phases/Phase-13-Docker-Cloud-Hosting.md) | Python / ops | 8–12 | ◐ 2026-11-26 (local + CI tests pass; host + cut-over pending) |
+| 13 | Container & cloud hosting, basic (one container, cloud-neutral; D-68): [doc](phases/Phase-13-Docker-Cloud-Hosting.md) | Python / ops | 8–12 | ⏸ 2026-11-26 parked on branch `phase13-docker-hosting` (local + CI tests pass; hosting deferred, D-73) |
 
-Status legend: ☐ not started · ◐ in progress · ✅ done (all exit tests pass) · ⛔ blocked
+Status legend: ☐ not started · ◐ in progress · ✅ done (all exit tests pass) · ⛔ blocked · ⏸ parked (built, decision deferred)
 
 **Parallel tracks**
 - **Salesforce:** 1 → 2 → 3 / 4 → 5 → 6 → 7

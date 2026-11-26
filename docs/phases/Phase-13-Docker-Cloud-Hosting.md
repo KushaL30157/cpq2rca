@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Status** | ◐ Built; tested locally (2026-11-25) and in GitHub Actions (2026-11-26, green). **Pending:** a host and the cut-over to a fixed URL, then the hosted end-to-end test |
+| **Status** | ⏸ **Parked on branch `phase13-docker-hosting`** (not merged into `main`; 2026-11-26). Built; tested locally (2026-11-25) and in GitHub Actions (2026-11-26, green). **The hosting decision is deferred** (D-73, §10). Pending: a host, the cut-over to a fixed URL, then the hosted end-to-end test |
 | **Code** | [Dockerfile](../../migration-service/Dockerfile), [.dockerignore](../../migration-service/.dockerignore), [docker-compose.yml](../../migration-service/docker-compose.yml), [.github/workflows/container.yml](../../.github/workflows/container.yml), `SF_PRIVATE_KEY` in [config.py](../../migration-service/app/core/config.py) / [auth.py](../../migration-service/app/sf/auth.py) |
-| **Decisions** | D-68 … D-72 in [DECISIONS.md](../DECISIONS.md) |
+| **Decisions** | D-68 … D-73 in [DECISIONS.md](../DECISIONS.md) |
 | **Backlog** | Covers B6 (Docker) and prepares B14 (stable hosting). B5 (Celery + Redis) stays open |
 
 ## 1. Why
@@ -98,8 +98,53 @@ The image contains **no** secrets and no `.env`. Never pass secrets as `docker b
 
 ## 9. Docs updated in this phase
 - [RCA_Migration_Phased_Plan.md](../RCA_Migration_Phased_Plan.md): tracker row 13 and the Phase 13 section
-- [DECISIONS.md](../DECISIONS.md): D-68 … D-72
+- [DECISIONS.md](../DECISIONS.md): D-68 … D-73
 - [Project-Summary.md](../Project-Summary.md): the Phase 13 row; B6 / B14
 - [Connectivity-and-Auth.md](../Connectivity-and-Auth.md): reachability, config, rotation, troubleshooting
 - [How-To.md](../How-To.md): new §12
 - [README.md](../../README.md) and [migration-service/README.md](../../migration-service/README.md)
+
+## 10. Hosting: options reviewed, decision deferred (2026-11-26, D-73)
+**Decision:** no host is chosen yet. This branch stays as it is (not merged). Work continues on `main` with the local service + Cloudflare quick tunnel (D-55).
+
+**Where Salesforce can and cannot reach the service:**
+
+| Option | Works? | Why |
+|---|---|---|
+| GitHub Pages | ❌ | Serves static files only. It can't run Python or accept the `POST /oauth/token` and `POST /v1/migrations` calls |
+| The GitHub Actions CI runner | ❌ as a host | Builds and tests the image, then is deleted. There is no lasting URL |
+| Container + quick tunnel inside a GitHub Actions job | Test only | A random `*.trycloudflare.com` URL for up to ~6 h. Needs `SF_PRIVATE_KEY`, `SERVICE_CLIENT_SECRET` and `SERVICE_TOKEN_SECRET` as repository secrets. Uses ~360 of the 2,000 free private-repo minutes per run |
+| Render / Fly.io / Railway | ✅ | Fixed `*.onrender.com`-style URL. Free tiers sleep when idle; a cold start can exceed Salesforce's 20 s callout timeout (→ Dispatch Failed). Paid small plans avoid that |
+| Azure / AWS / GCP | ✅ | See the checklist in §5 |
+| Own Linux VM + Docker + Caddy/nginx | ✅ | The host name is your DNS name |
+
+**Continuous deployment with GitHub Actions (for when a host is chosen).** No extra CD tool is needed. Add jobs after the existing `build-and-smoke-test` job in `.github/workflows/container.yml`:
+
+| Job | What it does | Needs |
+|---|---|---|
+| `publish` | Push the tested image to GitHub Container Registry, `ghcr.io/kushal30157/cpq2rca-migration-service:<sha>` and `:latest`. Only on `main` | `permissions: packages: write` and the built-in `GITHUB_TOKEN`; no new account |
+| `deploy` | Tell the host to run the new image: `az containerapp update`, `gcloud run deploy`, `aws ecs update-service`, an SSH `docker compose pull && up -d`, or a Render/Fly deploy hook | The host, plus its login stored as a GitHub secret (or OIDC for Azure/AWS/GCP) |
+| `post-deploy-smoke` | `curl https://<host>/healthz` and a token request with a test client. A red job means the go/rollback decision below | The host URL as a repository variable |
+
+**Cost:** about 35 s per run today, and about 1–2 min with publish and deploy, so far inside the 2,000 free minutes a month for a private repo.
+
+**Not automated:** the Salesforce end-to-end test changes data in `cpq2rca` and needs its login, so it is run **by hand after a deploy** and its evidence is recorded in §8.
+
+**End-to-end test after a deployment** (against `cpq2rca` only):
+1. `https://<host>/healthz` → 200; a token is issued.
+2. `Set-ServiceEndpoint.ps1 -BaseUrl https://<host>`.
+3. Q1–Q5 from the console:
+   - Q1 Succeeded with the §6.3 values
+   - Q2 `PRODUCT_NOT_MAPPED`
+   - Q3 `ALREADY_ORDERED`
+   - Q4 `MULTI_YEAR`
+   - Q5 `SF_LOAD_ERROR` with compensation
+4. Re-migrating Q1 is rejected; delete the RCA quote → migrate again → exactly 1 quote.
+5. Stop the container → Dispatch Failed → start it → Retry Failed works.
+6. Restart the container → re-send a batch → still 409 (volume).
+7. Optional: the 500-quote volume run (compare with 200 s in D-67).
+
+**If something fails: go / fix forward / roll back.**
+- **Roll back** = `Set-ServiceEndpoint.ps1 -BaseUrl <tunnel url>` after `Start-LocalService.ps1` (about 1 minute). Nothing else in the org changes in this phase.
+- The code rollback is to not merge this branch (or `git revert` the merge if it was merged).
+- **Fix forward** only if the cause is clear and small (config, secret, volume); otherwise roll back first and investigate.

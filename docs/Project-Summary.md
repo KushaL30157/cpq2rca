@@ -4,7 +4,7 @@
 
 **Status (2026-11-25):**
 - Phases 0–12 are done as a **basic, working, positive-flow version**, verified end to end in the `cpq2rca` org (see [Phase 12](phases/Phase-12-E2E-Acceptance.md)).
-- Phase 13 (Docker / cloud hosting) is built and tested locally and in GitHub Actions (green). A host, the cut-over to a fixed URL and the hosted end-to-end test are pending.
+- Phase 13 (Docker / cloud hosting) is built and tested locally and in GitHub Actions (green). It is **parked on branch `phase13-docker-hosting`**: the hosting decision is deferred (D-73), and `main` keeps the local service + tunnel.
 
 ## 1. What we built
 | Phase | What | Doc |
@@ -59,7 +59,7 @@ Cross-cutting docs:
 | B11 | respx-mocked unit tests for bulk/extract/load; ≥ 85 % coverage; ruff + mypy | Basic (D-50) | `migration-service/tests/` |
 | B12 | ~~500-quote volume run~~ **done** (D-67: 500/500 in 200 s). Still open: the **kill-a-worker** recovery test | There is no separate worker (D-47) | Needs Celery (B5) |
 | B13 | **Postman collection** for the Salesforce Bulk/REST APIs and the service | Your decision: skip for now (D-65) | See [Data-Flow-and-APIs.md](Data-Flow-and-APIs.md): every endpoint is listed there, ready to turn into requests |
-| B14 | **Stable hosting** for the service (fixed URL, TLS) instead of the Cloudflare quick tunnel. **Prepared in Phase 13:** the image, a platform checklist and the cut-over steps | Needs a host to be chosen (D-71) | [Phase-13 §5–6](phases/Phase-13-Docker-Cloud-Hosting.md); then run `Set-ServiceEndpoint.ps1` once with the fixed URL |
+| B14 | **Stable hosting** for the service (fixed URL, TLS) instead of the Cloudflare quick tunnel. **Prepared in Phase 13:** the image, a platform checklist and the cut-over steps | Hosting decision deferred (D-73) | [Phase-13 §5–6, §10](phases/Phase-13-Docker-Cloud-Hosting.md) (options, GitHub Actions deploy jobs, E2E + rollback); then run `Set-ServiceEndpoint.ps1` once with the fixed URL |
 | B15 | **Rotate the ECA consumer secret** (it was pasted into `config.py` once) | Your action | Setup → External Client App Manager → Migration Integration (D-56) |
 | B16 | 409 ("batch already accepted") treated as success | Spec literal: only 202 is success (D-41) | `MigrationDispatchQueueable` |
 | B17 | The old batch is left empty (0 jobs) after `retryFailed` | Accepted (D-43) | Controller |
