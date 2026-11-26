@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | ◐ Built and tested locally (2026-11-25). **Pending:** the container tests on GitHub Actions (no Docker on this laptop, D-52), and the cut-over to a fixed URL once a host exists |
+| **Status** | ◐ Built; tested locally (2026-11-25) and in GitHub Actions (2026-11-26, green). **Pending:** a host and the cut-over to a fixed URL, then the hosted end-to-end test |
 | **Code** | [Dockerfile](../../migration-service/Dockerfile), [.dockerignore](../../migration-service/.dockerignore), [docker-compose.yml](../../migration-service/docker-compose.yml), [.github/workflows/container.yml](../../.github/workflows/container.yml), `SF_PRIVATE_KEY` in [config.py](../../migration-service/app/core/config.py) / [auth.py](../../migration-service/app/sf/auth.py) |
 | **Decisions** | D-68 … D-72 in [DECISIONS.md](../DECISIONS.md) |
 | **Backlog** | Covers B6 (Docker) and prepares B14 (stable hosting). B5 (Celery + Redis) stays open |
@@ -39,11 +39,11 @@ Not changed: Apex, LWC, the External Client App/JWT setup, the integration user,
 |---|---|---|---|
 | T1 | `SF_PRIVATE_KEY` setting; `_login` uses it before the file | Live JWT login works with only the env var (§8) | ✅ |
 | T2 | Offline key tests | `pytest`: 5 new tests pass, no org calls | ✅ |
-| T3 | `Dockerfile` | CI: image builds, healthy | ◐ CI pending |
-| T4 | `.dockerignore` | CI: no `.env`, tests, `.venv` or `*.key` in the image | ◐ CI pending |
+| T3 | `Dockerfile` | CI: image builds, healthy | ✅ CI green (b51f3fe) |
+| T4 | `.dockerignore` | CI: no `.env`, tests, `.venv` or `*.key` in the image | ✅ CI green (b51f3fe) |
 | T5 | `docker-compose.yml` | `docker compose up` on a Docker host → `/healthz` 200 | ◐ needs a Docker host |
 | T6 | `.env.example` | Reviewed | ✅ |
-| T7 | GitHub Actions workflow | The workflow is green on a push | ◐ runs on the next push |
+| T7 | GitHub Actions workflow | The workflow is green on a push | ✅ 2026-11-26, 35 s |
 | T8 | Cut-over: Salesforce → fixed URL | Q1 migrates through the hosted URL; service down → Dispatch Failed → Retry works | ☐ needs a host |
 | T9 | Documentation | This doc plus the updates in §9 | ✅ |
 
@@ -92,7 +92,8 @@ The image contains **no** secrets and no `.env`. Never pass secrets as `docker b
 | `pytest` (offline) | **14 passed** (9 existing + 5 new in `test_auth_key.py`), 3 live deselected |
 | Live JWT login with `SF_PRIVATE_KEY` = the key text and `SF_PRIVATE_KEY_PATH` = a missing file (`pytest -m live -k test_jwt_login`) | **1 passed**: the key came from the env var only |
 | Container-like local run: uvicorn `--host 127.0.0.1 --port 8010 --workers 1`, env vars only, `DATA_DIR` = a scratch folder, an unreadable key path (so nothing can reach Salesforce) | `/healthz` → 200; wrong secret → **401**; first POST → **202**; repeat → **409**; **after a restart → 409** (the SQLite file in `DATA_DIR` survived). The background task failed at `private_key()` before any HTTP call, as intended |
-| `docker build` / `docker compose up` | **Pending:** no Docker on this laptop (D-52). Runs in `.github/workflows/container.yml` on the next push |
+| GitHub Actions `migration-service container` on push of `b51f3fe` (branch `phase13-docker-hosting`) | **Success, 35 s** (2026-11-26): image build, no secrets in the image, offline pytest inside it, healthz / token 200+401 / migrations 202→409, 409 after a restart (volume), Docker health `healthy` |
+| `docker compose up` (the compose file itself) | **Pending:** needs a Docker host (no Docker on this laptop, D-52) |
 | Cut-over (T8) | **Pending:** needs a host with a fixed HTTPS URL |
 
 ## 9. Docs updated in this phase

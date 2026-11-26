@@ -25,7 +25,7 @@ This file is the execution and tracking plan. The spec stays the source of truth
 | 10 | Pipeline pure logic: validate + transform, basic: [doc](phases/Phase-10-Validate-Transform.md) | Python | 8 | ✅ 2026-11-24 |
 | 11 | Pipeline I/O: extract, load A–D, callback, basic: [doc](phases/Phase-11-Pipeline.md) | Python | 9, 10 | ✅ 2026-11-25 |
 | 12 | End-to-end acceptance + docs, basic: [doc](phases/Phase-12-E2E-Acceptance.md) · [summary + backlog](Project-Summary.md) | All | 1–11 | ✅ 2026-11-25 |
-| 13 | Container & cloud hosting, basic (one container, cloud-neutral; D-68): [doc](phases/Phase-13-Docker-Cloud-Hosting.md) | Python / ops | 8–12 | ◐ 2026-11-25 (local tests pass; CI + cut-over pending) |
+| 13 | Container & cloud hosting, basic (one container, cloud-neutral; D-68): [doc](phases/Phase-13-Docker-Cloud-Hosting.md) | Python / ops | 8–12 | ◐ 2026-11-26 (local + CI tests pass; host + cut-over pending) |
 
 Status legend: ☐ not started · ◐ in progress · ✅ done (all exit tests pass) · ⛔ blocked
 
@@ -408,7 +408,7 @@ Added 2026-11-25 (backlog B6, B14). Details and evidence: [Phase-13-Docker-Cloud
 - [x] `pytest` offline passes, including the new key tests (14 passed)
 - [x] Live JWT login with the key supplied only through `SF_PRIVATE_KEY`
 - [x] Env-only local run: healthz 200, 401 on a wrong secret, 202 → 409, 409 still after a restart
-- [ ] CI: image builds, no secrets in it, pytest inside it, smoke test and `healthy`
+- [x] CI: image builds, no secrets in it, pytest inside it, smoke test and `healthy` (GitHub Actions, b51f3fe, 2026-11-26)
 - [ ] On a Docker host: `docker compose up` → `/healthz` 200
 - [ ] Hosted: Q1 migrates through the fixed URL; service down → Dispatch Failed → Retry Failed works
 

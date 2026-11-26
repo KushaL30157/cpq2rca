@@ -4,7 +4,7 @@
 
 **Status (2026-11-25):**
 - Phases 0–12 are done as a **basic, working, positive-flow version**, verified end to end in the `cpq2rca` org (see [Phase 12](phases/Phase-12-E2E-Acceptance.md)).
-- Phase 13 (Docker / cloud hosting) is built and tested locally. Its CI run and the cut-over to a fixed URL are pending.
+- Phase 13 (Docker / cloud hosting) is built and tested locally and in GitHub Actions (green). A host, the cut-over to a fixed URL and the hosted end-to-end test are pending.
 
 ## 1. What we built
 | Phase | What | Doc |
@@ -22,7 +22,7 @@
 | 10 | Validate (spec §2 + mapping) and transform (spec §6), pure functions | [Phase-10](phases/Phase-10-Validate-Transform.md) |
 | 11 | Pipeline: extract → validate → transform → load A–D (with compensation) → status callback | [Phase-11](phases/Phase-11-Pipeline.md) |
 | 12 | End-to-end acceptance; 25-quote volume run; documentation | [Phase-12](phases/Phase-12-E2E-Acceptance.md) |
-| 13 | Docker image + compose (one container, cloud-neutral), key from an env var or a mounted file, CI build/smoke test, platform checklist. Local tests pass; CI run and the cut-over to a fixed URL are pending | [Phase-13](phases/Phase-13-Docker-Cloud-Hosting.md) |
+| 13 | Docker image + compose (one container, cloud-neutral), key from an env var or a mounted file, CI build/smoke test, platform checklist. Local and CI tests pass; the host and the cut-over are pending | [Phase-13](phases/Phase-13-Docker-Cloud-Hosting.md) |
 
 Cross-cutting docs:
 - [Connectivity-and-Auth.md](Connectivity-and-Auth.md)
