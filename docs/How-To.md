@@ -96,3 +96,20 @@ See [Connectivity-and-Auth.md §4](Connectivity-and-Auth.md).
 | Job **SF_LOAD_ERROR** | `Error_Message__c` shows the Salesforce error for the quote or line. The quote was compensated (deleted) |
 | "Already queued or migrated" | The quote has an active or succeeded job; delete the RCA quote first (§6) to re-migrate |
 | CLI `sf` warnings about an update | Harmless (`@salesforce/cli` update available) |
+| Quote still shows "The prices aren't up to date … Refresh" | Its job's `Reprice_Status__c` is not `Succeeded`. Read `Reprice_Error__c`, then re-run §12 for that batch, or click Refresh on the quote |
+| Jobs left with `Reprice_Status__c = Queued` | The service restarted during a reprice. Re-run §12 with `-BatchId` |
+
+## 12. Reprice migrated quotes (Phase 15)
+- **Automatic:** after every batch, the service reprices the batch's Succeeded quotes (Place Sales Transaction, Force pricing, configuration skipped).
+  - The results go to the job fields `Reprice_Status__c` / `Reprice_Error__c` / `Repriced_At__c`.
+  - The job and batch status do not change.
+  - Turn it off with `REPRICE_ENABLED=false` in `.env`.
+- **Manual (re-runs or backfill), with the service running:**
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\phase15\Invoke-Reprice.ps1 -BatchId <Migration_Batch__c Id>
+powershell -ExecutionPolicy Bypass -File scripts\phase15\Invoke-Reprice.ps1 -AllUnpriced          # every succeeded job whose quote is not priced
+powershell -ExecutionPolicy Bypass -File scripts\phase15\Invoke-Reprice.ps1 -JobIds a1N...,a1N... -IncludePriced
+```
+- **Progress:** `migration-service\data\uvicorn.log` ("reprice … finished: {…}").
+- **Check:** `SELECT Reprice_Status__c, COUNT(Id) FROM Migration_Job__c WHERE Migration_Batch__c = '<id>' GROUP BY Reprice_Status__c`.
+- **Speed:** ~2.5 s per quote. Quotes of one Opportunity run one after another; 5 Opportunities run in parallel (`REPRICE_CONCURRENCY`).

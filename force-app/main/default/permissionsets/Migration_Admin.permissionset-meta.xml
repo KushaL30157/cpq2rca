@@ -86,6 +86,31 @@
     </fieldPermissions>
     <fieldPermissions>
         <editable>true</editable>
+        <field>Migration_Batch__c.Reprice_Status__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>Migration_Batch__c.Reprice_Started_At__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>Migration_Batch__c.Reprice_Completed_At__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Migration_Batch__c.Repriced_Jobs__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>Migration_Batch__c.Reprice_Failed_Jobs__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
         <field>Migration_Batch__c.Dispatch_Response__c</field>
         <readable>true</readable>
     </fieldPermissions>
@@ -133,6 +158,21 @@
     <fieldPermissions>
         <editable>true</editable>
         <field>Migration_Job__c.Error_Message__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>Migration_Job__c.Reprice_Status__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>Migration_Job__c.Reprice_Error__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>Migration_Job__c.Repriced_At__c</field>
         <readable>true</readable>
     </fieldPermissions>
     <fieldPermissions>

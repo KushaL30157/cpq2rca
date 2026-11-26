@@ -29,6 +29,13 @@ class Settings(BaseSettings):
     chunk_size: int = 200
     data_dir: Path = SERVICE_ROOT / "data"
 
+    # Reprice after each batch (Phase 15): Place Sales Transaction, Force pricing, configuration skipped (D-77/D-78)
+    reprice_enabled: bool = True
+    reprice_concurrency: int = 5          # quotes repriced in parallel (no Opportunity grouping, D-89)
+    reprice_timeout_s: float = 60
+    reprice_pricing_pref: str = "Force"
+    reprice_config_method: str = "Skip"
+
     def consumer_key(self) -> str:
         if self.sf_client_id:
             return self.sf_client_id

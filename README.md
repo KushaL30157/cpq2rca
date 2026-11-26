@@ -15,7 +15,7 @@ flowchart LR
   CTRL --> QB["MigrationDispatchQueueable"]
   QB -->|"Named Credential (OAuth Client Credentials)"| TUN["Cloudflare tunnel"]
   TUN --> API["Python FastAPI /v1/migrations (202)"]
-  API --> PIPE["extract -> validate -> transform -> load A-D -> callback"]
+  API --> PIPE["extract -> validate -> transform -> load A-D -> callback -> reprice (Phase 15)"]
   PIPE -->|"JWT Bearer, Bulk API 2.0 + REST"| ORG[("cpq2rca: CPQ (read) / RCA Quote+QLI (write) / tracking")]
 ```
 - Details on both auth directions: [docs/Connectivity-and-Auth.md](docs/Connectivity-and-Auth.md).
@@ -65,7 +65,7 @@ More use cases (retry, delete and re-migrate, product mapping, re-seeding, tests
 | [docs/How-To.md](docs/How-To.md) | Step-by-step use cases |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Decision log D-1… (every deviation and finding) |
 | [docs/RCA_Migration_Phased_Plan.md](docs/RCA_Migration_Phased_Plan.md) | 13-phase plan and tracker |
-| [docs/phases/](docs/phases/) | One doc per phase (0–12), with test evidence |
+| [docs/phases/](docs/phases/) | One doc per phase (0–12, 14, 15), with test evidence. Phase 14 = reprice research (why migrated quotes show "Refresh"); Phase 15 = the reprice after each batch + `POST /v1/reprices` |
 | [docs/RCA_Python_Migration_Build_Prompt.md](docs/RCA_Python_Migration_Build_Prompt.md) | The original specification |
 
 ## Ground rules

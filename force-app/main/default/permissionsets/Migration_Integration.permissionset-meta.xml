@@ -84,6 +84,11 @@
     <fieldPermissions><editable>true</editable><field>Migration_Batch__c.Completed_At__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Migration_Batch__c.Dispatch_Response__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Migration_Batch__c.Service_Request_Id__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Batch__c.Reprice_Status__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Batch__c.Reprice_Started_At__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Batch__c.Reprice_Completed_At__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Batch__c.Repriced_Jobs__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Batch__c.Reprice_Failed_Jobs__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>Migration_Job__c.CPQ_Quote__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Migration_Job__c.Status__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Migration_Job__c.RCA_Quote__c</field><readable>true</readable></fieldPermissions>
@@ -92,6 +97,9 @@
     <fieldPermissions><editable>false</editable><field>Migration_Job__c.Attempt__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Migration_Job__c.Error_Code__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Migration_Job__c.Error_Message__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Job__c.Reprice_Status__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Job__c.Reprice_Error__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Job__c.Repriced_At__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Migration_Job__c.Started_At__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Migration_Job__c.Completed_At__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Migration_Job__c.Worker_Trace_Id__c</field><readable>true</readable></fieldPermissions>

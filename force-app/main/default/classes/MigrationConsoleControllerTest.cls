@@ -40,8 +40,14 @@ private class MigrationConsoleControllerTest {
         Id q = draftQuoteIds()[0];
         Migration_Batch__c b = new Migration_Batch__c(Status__c = 'Completed');
         insert b;
-        insert new Migration_Job__c(Migration_Batch__c = b.Id, CPQ_Quote__c = q, Idempotency_Key__c = String.valueOf(q), Status__c = 'Succeeded');
-        Assert.areEqual(1, MigrationConsoleController.getQuotes(null, accId, 'Migrated').size());
+        insert new Migration_Job__c(Migration_Batch__c = b.Id, CPQ_Quote__c = q, Idempotency_Key__c = String.valueOf(q), Status__c = 'Succeeded',
+            Reprice_Status__c = 'Succeeded');
+        List<MigrationConsoleController.QuoteRow> migrated = MigrationConsoleController.getQuotes(null, accId, 'Migrated');
+        Assert.areEqual(1, migrated.size());
+        Assert.areEqual('Succeeded', migrated[0].repriceStatus);
+        Migration_Batch__c rolled = [SELECT Repriced_Jobs__c, Reprice_Failed_Jobs__c FROM Migration_Batch__c WHERE Id = :b.Id];
+        Assert.areEqual(1, rolled.Repriced_Jobs__c);
+        Assert.areEqual(0, rolled.Reprice_Failed_Jobs__c);
         Assert.areEqual(2, MigrationConsoleController.getQuotes(null, accId, 'Pending').size());
     }
 
@@ -104,7 +110,7 @@ private class MigrationConsoleControllerTest {
         Migration_Batch__c old = new Migration_Batch__c(Status__c = 'Completed With Errors');
         insert old;
         Migration_Job__c j = new Migration_Job__c(Migration_Batch__c = old.Id, CPQ_Quote__c = q, Idempotency_Key__c = String.valueOf(q),
-            Status__c = 'Failed', Error_Code__c = 'PRODUCT_NOT_MAPPED', Attempt__c = 1);
+            Status__c = 'Failed', Error_Code__c = 'PRODUCT_NOT_MAPPED', Attempt__c = 1, Reprice_Status__c = 'Failed', Reprice_Error__c = 'old');
         insert j;
 
         accept();
@@ -112,10 +118,12 @@ private class MigrationConsoleControllerTest {
         Id batchId = MigrationConsoleController.startMigration(new List<Id>{ q });
         Test.stopTest();
 
-        Migration_Job__c after = [SELECT Migration_Batch__c, Status__c, Attempt__c, Error_Code__c FROM Migration_Job__c WHERE Id = :j.Id];
+        Migration_Job__c after = [SELECT Migration_Batch__c, Status__c, Attempt__c, Error_Code__c, Reprice_Status__c, Reprice_Error__c FROM Migration_Job__c WHERE Id = :j.Id];
         Assert.areEqual(batchId, after.Migration_Batch__c, 'same job record moved to the new batch');
         Assert.areEqual(2, after.Attempt__c);
         Assert.isNull(after.Error_Code__c);
+        Assert.isNull(after.Reprice_Status__c, 'old reprice result is cleared on requeue');
+        Assert.isNull(after.Reprice_Error__c);
         Assert.areEqual(1, [SELECT COUNT() FROM Migration_Job__c], 'no duplicate job');
     }
 

@@ -92,6 +92,16 @@ Code: [workers/tasks.py](../migration-service/app/workers/tasks.py) (`migrate_ch
 | S12 | PATCH | `/services/data/v68.0/composite/sobjects` `{"allOrNone":false,"records":[…]}` (≤ 200 per call) | Job/batch status callbacks | `sf/rest.py` `patch_records` |
 | S13 | GET | `/services/data/v68.0/query?q=SELECT Status__c FROM Migration_Job__c WHERE Migration_Batch__c = …` | Batch completion check (tracking data only) | `sf/rest.py` `query` |
 
+**Reprice (Phase 15, after each batch and via `POST /v1/reprices`):**
+
+| # | Method | Path | Purpose | Code |
+|---|---|---|---|---|
+| S14 | POST | `/services/data/v68.0/connect/rev/sales-transaction/actions/place` `{"pricingPref":"Force","configurationPref":{"configurationMethod":"Skip",…},"graph":{… Quote, method PATCH, id …}}` | Reprice one migrated quote (pricing procedure + tax + save); success needs `isSuccess` | `sf/rca.py` `place_sales_transaction` ([Phase 14](phases/Phase-14-Reprice-Research.md) §3.1) |
+| S15 | GET | `/services/data/v68.0/query?q=SELECT Id, CalculationStatus FROM Quote WHERE Id IN (…)` (≤ 200 ids) | Verify the reprice; find quotes stuck in `Saving` | `migration/reprice.py` `fetch_statuses` |
+| S16 | GET | `/services/data/v68.0/query?q=SELECT Id, Reprice_Status__c, RCA_Quote__c, RCA_Quote__r.OpportunityId, RCA_Quote__r.CalculationStatus FROM Migration_Job__c WHERE Status__c = 'Succeeded' AND …` | Select the jobs to reprice | `workers/tasks.py` `select_reprice_jobs` |
+
+The job results (`Reprice_Status__c`, `Reprice_Error__c`, `Repriced_At__c`) are written with S12.
+
 ### 5.2 APIs called by Salesforce
 | # | Method | Path | Purpose | Code |
 |---|---|---|---|---|
@@ -104,6 +114,7 @@ Code: [workers/tasks.py](../migration-service/app/workers/tasks.py) (`migrate_ch
 | P0 | GET | `/healthz` | — | 200 `{"status":"ok"}` |
 | P1 | POST | `/oauth/token` | form `grant_type=client_credentials`, `client_id`, `client_secret` (or `Authorization: Basic`) | 200 `{access_token, token_type: "Bearer", expires_in: 3600}`; 400 `unsupported_grant_type`; 401 `invalid_client` |
 | P2 | POST | `/v1/migrations` | `Authorization: Bearer …`; `{"batchId","orgId","requestedBy","jobs":[{"jobId","cpqQuoteId","attempt"}]}` | **202** `{requestId, accepted}`; **409** `{requestId: <original>, accepted: 0}` for a repeated `batchId`; 401; 422 schema error |
+| P3 | POST | `/v1/reprices` (Phase 15) | `Authorization: Bearer …`; `{"batchId"?, "jobIds"?: [≤ 2000], "onlyUnpriced": true}` | **202** `{requestId, accepted}`; **409** while the same target is being repriced; 401; 422 (no target / bad Id) |
 
 ### 5.4 Admin / setup APIs (scripts, run as the admin)
 | # | Method | Path | Purpose | Script |

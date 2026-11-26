@@ -15,7 +15,8 @@ def now() -> str:
 def update_jobs(sf: SalesforceClient, updates: list[dict]) -> None:
     """updates: [{'Id': jobId, field: value, ...}]; long texts are truncated to their field length."""
     for u in updates:
-        for f, limit in (("Error_Message__c", MAX_TEXT), ("Bulk_Job_Ids__c", MAX_TEXT), ("Mapping_Snapshot__c", MAX_SNAPSHOT)):
+        for f, limit in (("Error_Message__c", MAX_TEXT), ("Bulk_Job_Ids__c", MAX_TEXT), ("Mapping_Snapshot__c", MAX_SNAPSHOT),
+                         ("Reprice_Error__c", MAX_TEXT)):
             if isinstance(u.get(f), str):
                 u[f] = u[f][:limit]
     if updates:

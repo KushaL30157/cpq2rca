@@ -11,9 +11,10 @@ from fastapi import BackgroundTasks, Depends, FastAPI, Form, Header, HTTPExcepti
 from fastapi.responses import JSONResponse
 
 from app.api.idempotency import IdempotencyStore
-from app.api.schemas import MigrationAccepted, MigrationRequest, TokenResponse
+from app.api.schemas import MigrationAccepted, MigrationRequest, RepriceAccepted, RepriceRequest, TokenResponse
 from app.core.config import get_settings
-from app.workers.tasks import run_batch
+from app.migration import reprice
+from app.workers.tasks import reprice_key, run_batch, run_reprice
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 log = logging.getLogger("migration.api")
@@ -81,3 +82,18 @@ def create_migration(body: MigrationRequest, background: BackgroundTasks,
     background.add_task(run_batch, body, request_id)
     log.info("accepted batch %s (%d jobs) as request %s", body.batchId, len(body.jobs), request_id)
     return MigrationAccepted(requestId=request_id, accepted=len(body.jobs))
+
+
+@app.post("/v1/reprices", status_code=status.HTTP_202_ACCEPTED, response_model=RepriceAccepted)
+def create_reprice(body: RepriceRequest, background: BackgroundTasks, _client: str = Depends(require_token)):
+    """Phase 15: reprice the Succeeded jobs of a batch and/or a job list (backfill, re-runs). Repricing is idempotent
+    (Phase 14 T14-8), so there is no stored idempotency; only an overlapping run for the same target gets 409."""
+    request_id = str(uuid.uuid4())
+    key = reprice_key(body.batchId, body.jobIds)
+    if not reprice.try_start(key):
+        return JSONResponse(status_code=status.HTTP_409_CONFLICT, content={"requestId": None, "accepted": "already running"})
+    background.add_task(run_reprice, key, batch_id=body.batchId, job_ids=body.jobIds, only_unpriced=body.onlyUnpriced)
+    target = " + ".join(t for t in (f"batch {body.batchId}" if body.batchId else "",
+                                    f"{len(body.jobIds)} job(s)" if body.jobIds else "") if t)
+    log.info("accepted reprice of %s as request %s (key %s)", target, request_id, key)
+    return RepriceAccepted(requestId=request_id, accepted=target)

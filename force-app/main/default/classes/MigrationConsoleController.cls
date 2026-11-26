@@ -21,6 +21,7 @@ public with sharing class MigrationConsoleController {
         @AuraEnabled public Boolean eligible;
         @AuraEnabled public String ineligibleReason;
         @AuraEnabled public String migrationStatus;
+        @AuraEnabled public String repriceStatus;
         @AuraEnabled public Id rcaQuoteId;
     }
 
@@ -29,14 +30,14 @@ public with sharing class MigrationConsoleController {
         @AuraEnabled public List<Migration_Job__c> jobs;
     }
 
-    /** Up to 200 CPQ quotes (Type = Quote). migrationFilter: Pending / Migrated / All (blank = All). */
+    /** Up to MAX_QUOTES (2000) CPQ quotes (Type = Quote). migrationFilter: Pending / Migrated / All (blank = All). */
     @AuraEnabled(cacheable=true)
     public static List<QuoteRow> getQuotes(String statusFilter, Id accountId, String migrationFilter) {
         String soql = 'SELECT Id, Name, SBQQ__Status__c, SBQQ__Account__r.Name, SBQQ__NetAmount__c, SBQQ__LineItemCount__c'
             + ' FROM SBQQ__Quote__c WHERE SBQQ__Type__c = \'Quote\'';
         if (String.isNotBlank(statusFilter)) { soql += ' AND SBQQ__Status__c = :statusFilter'; }
         if (accountId != null) { soql += ' AND SBQQ__Account__c = :accountId'; }
-        soql += ' ORDER BY CreatedDate DESC LIMIT 200';
+        soql += ' ORDER BY CreatedDate DESC LIMIT ' + MAX_QUOTES;
         List<SBQQ__Quote__c> quotes = Database.query(soql);
 
         Map<String, Migration_Job__c> jobs = jobsByKey(quotes);
@@ -57,6 +58,7 @@ public with sharing class MigrationConsoleController {
             r.eligible = true;            // D-39: eligibility check comes later
             r.ineligibleReason = null;
             r.migrationStatus = job?.Status__c;
+            r.repriceStatus = job?.Reprice_Status__c;
             r.rcaQuoteId = job?.RCA_Quote__c;
             rows.add(r);
         }
@@ -107,10 +109,11 @@ public with sharing class MigrationConsoleController {
     public static BatchStatus getBatchStatus(Id batchId) {
         BatchStatus s = new BatchStatus();
         s.batch = [SELECT Id, Name, Status__c, Total_Jobs__c, Succeeded_Jobs__c, Failed_Jobs__c,
-                          Submitted_At__c, Completed_At__c, Service_Request_Id__c, Dispatch_Response__c
+                          Submitted_At__c, Completed_At__c, Service_Request_Id__c, Dispatch_Response__c,
+                          Reprice_Status__c, Reprice_Started_At__c, Reprice_Completed_At__c, Repriced_Jobs__c, Reprice_Failed_Jobs__c
                    FROM Migration_Batch__c WHERE Id = :batchId];
         s.jobs = [SELECT Id, Name, CPQ_Quote__c, CPQ_Quote__r.Name, Status__c, Error_Code__c, Error_Message__c,
-                         RCA_Quote__c, Attempt__c, Migrated_Line_Count__c
+                         RCA_Quote__c, Attempt__c, Migrated_Line_Count__c, Reprice_Status__c, Reprice_Error__c, Repriced_At__c
                   FROM Migration_Job__c WHERE Migration_Batch__c = :batchId ORDER BY Name];
         return s;
     }
@@ -144,6 +147,7 @@ public with sharing class MigrationConsoleController {
             j.Error_Code__c = 'DELETED_BY_USER';
             j.Error_Message__c = 'RCA quote ' + rcaQuoteId + ' deleted by ' + UserInfo.getName() + ' on ' + System.now().format();
             j.RCA_Quote__c = null;
+            clearReprice(j);
         }
         update jobs;
         delete quotes;
@@ -159,14 +163,21 @@ public with sharing class MigrationConsoleController {
         j.Error_Message__c = null;
         j.Started_At__c = null;
         j.Completed_At__c = null;
+        clearReprice(j);
         return j;
+    }
+
+    private static void clearReprice(Migration_Job__c j) {
+        j.Reprice_Status__c = null;
+        j.Reprice_Error__c = null;
+        j.Repriced_At__c = null;
     }
 
     private static Map<String, Migration_Job__c> jobsByKey(List<SBQQ__Quote__c> quotes) {
         Set<String> keys = new Set<String>();
         for (SBQQ__Quote__c q : quotes) { keys.add(String.valueOf(q.Id)); }
         Map<String, Migration_Job__c> m = new Map<String, Migration_Job__c>();
-        for (Migration_Job__c j : [SELECT Idempotency_Key__c, Status__c, RCA_Quote__c FROM Migration_Job__c WHERE Idempotency_Key__c IN :keys]) {
+        for (Migration_Job__c j : [SELECT Idempotency_Key__c, Status__c, Reprice_Status__c, RCA_Quote__c FROM Migration_Job__c WHERE Idempotency_Key__c IN :keys]) {
             m.put(j.Idempotency_Key__c, j);
         }
         return m;

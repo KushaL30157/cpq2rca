@@ -26,6 +26,9 @@
                     </template>
                 </div>
                 <lightning-progress-bar value={progress} size="large"></lightning-progress-bar>
+                <div class="slds-m-top_small"><strong>Reprice</strong>: {repriceLabel}</div>
+                <lightning-progress-bar value={repriceProgress} size="large" variant="circular"></lightning-progress-bar>
+                <div class="slds-m-top_x-small slds-text-color_weak">{timings}</div>
                 <div class="slds-m-top_small">
                     <lightning-datatable
                         key-field="Id"

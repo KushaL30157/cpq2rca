@@ -22,6 +22,8 @@
 | 10 | Validate (spec §2 + mapping) and transform (spec §6), pure functions | [Phase-10](phases/Phase-10-Validate-Transform.md) |
 | 11 | Pipeline: extract → validate → transform → load A–D (with compensation) → status callback | [Phase-11](phases/Phase-11-Pipeline.md) |
 | 12 | End-to-end acceptance; 25-quote volume run; documentation | [Phase-12](phases/Phase-12-E2E-Acceptance.md) |
+| 14 | Reprice research: why migrated quotes show the "Refresh" banner, every reprice API, org tests of Place Sales Transaction, Python design proposal | [Phase-14](phases/Phase-14-Reprice-Research.md) |
+| 15 | Reprice implementation: Place Sales Transaction after each batch (automatic) and via `POST /v1/reprices`; 3 job tracking fields | [Phase-15](phases/Phase-15-Reprice-Implementation.md) |
 
 Cross-cutting docs:
 - [Connectivity-and-Auth.md](Connectivity-and-Auth.md)
@@ -64,4 +66,7 @@ Cross-cutting docs:
 | B17 | The old batch is left empty (0 jobs) after `retryFailed` | Accepted (D-43) | Controller |
 | B18 | Cosmetic: the MULTI_YEAR message says "Segment index 2.0" | Cosmetic | `validate.py` |
 | B19 | The org flow overwrites the migrated billing/shipping address with the Opportunity Account's | Accepted (D-4) | Flow `RLM_Update_Quote_Billing_Info_From_Opportunity_Account` |
-| B20 | Phase-2 scope from the spec: bundles, attributes, MDQ/ramps, amendments/renewals, Orders/Contracts/Assets, repricing, Platform Event push to the LWC | Out of scope for v1 (spec §13) | — |
+| B20 | Phase-2 scope from the spec: bundles, attributes, MDQ/ramps, amendments/renewals, Orders/Contracts/Assets, Platform Event push to the LWC (repricing moved to B21) | Out of scope for v1 (spec §13) | — |
+| B21 | ~~Reprice migrated quotes~~ **done in Phase 15** (automatic after each batch + `POST /v1/reprices`). Still open: the one-time backfill of the 480 unpriced volume quotes (`Invoke-Reprice.ps1 -AllUnpriced`), a console button / batch counts, and the async path for large quotes | Phase 15 basic version | `app/sf/rca.py`, `app/migration/reprice.py`, `workers/tasks.py` |
+| B22 | Product Discovery / Decision Tables for the migrated products, so a reprice can run with configuration validation on | `configurationMethod = Skip` for now (D-78) | Org setup (Decision Tables refresh, catalog) |
+| B23 | Optional: `CPQ_Final_Price__c` as a context attribute + a pricing-procedure step (your approach) | Not needed today: the CPQ price is kept by a Force reprice (D-77) | `RLM_SalesTransactionContext`, a new version of `RLM_DefaultPricingProcedure` |
