@@ -96,3 +96,20 @@ See [Connectivity-and-Auth.md §4](Connectivity-and-Auth.md).
 | Job **SF_LOAD_ERROR** | `Error_Message__c` shows the Salesforce error for the quote or line. The quote was compensated (deleted) |
 | "Already queued or migrated" | The quote has an active or succeeded job; delete the RCA quote first (§6) to re-migrate |
 | CLI `sf` warnings about an update | Harmless (`@salesforce/cli` update available) |
+| Container problems (key, volume, stalled batch) | See [Connectivity-and-Auth.md §5](Connectivity-and-Auth.md) |
+
+## 12. Run the service in a container and point Salesforce at a fixed URL
+Needs a machine with Docker; this laptop has none (D-52). Details, the env vars and the per-cloud checklist: [Phase 13](phases/Phase-13-Docker-Cloud-Hosting.md).
+```bash
+cd migration-service
+# .env holds the plain settings and the SERVICE_* secrets; the key + consumer key are mounted from this folder:
+CPQ2RCA_JWT_DIR=/path/to/jwt docker compose up -d --build
+curl http://127.0.0.1:8000/healthz                      # {"status":"ok"}
+```
+1. Put HTTPS with a public certificate and a fixed DNS name in front of port 8000 (Caddy/nginx, or the platform's ingress).
+2. Run 1 replica, with CPU always on and a persistent volume on `/app/data`.
+3. On the admin machine: `powershell -ExecutionPolicy Bypass -File scripts\phase8\Set-ServiceEndpoint.ps1 -BaseUrl https://<host>`. Then commit the two credential XML files.
+4. Migrate Q1 from the console to check the setup (§3).
+5. Back to local: §1 (`Start-LocalService.ps1` + `Set-ServiceEndpoint.ps1` with the tunnel URL).
+
+The image is built and smoke-tested by GitHub Actions on every push that changes `migration-service/` (`.github/workflows/container.yml`).

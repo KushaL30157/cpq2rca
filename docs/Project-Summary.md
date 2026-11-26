@@ -2,7 +2,9 @@
 
 **Goal (spec):** an admin selects legacy **Salesforce CPQ quotes** in a Lightning console. A Python service migrates them, using **Bulk API 2.0**, into native **Revenue Cloud (RCA) `Quote` + `QuoteLineItem`** records, with full tracking in Salesforce.
 
-**Status (2026-11-25):** all 13 phases are done as a **basic, working, positive-flow version**, verified end to end in the `cpq2rca` org (see [Phase 12](phases/Phase-12-E2E-Acceptance.md)).
+**Status (2026-11-25):**
+- Phases 0–12 are done as a **basic, working, positive-flow version**, verified end to end in the `cpq2rca` org (see [Phase 12](phases/Phase-12-E2E-Acceptance.md)).
+- Phase 13 (Docker / cloud hosting) is built and tested locally. Its CI run and the cut-over to a fixed URL are pending.
 
 ## 1. What we built
 | Phase | What | Doc |
@@ -20,6 +22,7 @@
 | 10 | Validate (spec §2 + mapping) and transform (spec §6), pure functions | [Phase-10](phases/Phase-10-Validate-Transform.md) |
 | 11 | Pipeline: extract → validate → transform → load A–D (with compensation) → status callback | [Phase-11](phases/Phase-11-Pipeline.md) |
 | 12 | End-to-end acceptance; 25-quote volume run; documentation | [Phase-12](phases/Phase-12-E2E-Acceptance.md) |
+| 13 | Docker image + compose (one container, cloud-neutral), key from an env var or a mounted file, CI build/smoke test, platform checklist. Local tests pass; CI run and the cut-over to a fixed URL are pending | [Phase-13](phases/Phase-13-Docker-Cloud-Hosting.md) |
 
 Cross-cutting docs:
 - [Connectivity-and-Auth.md](Connectivity-and-Auth.md)
@@ -48,7 +51,7 @@ Cross-cutting docs:
 | B3 | **Delete migrated quote** button + confirm modal in the LWC | Basic LWC (D-44) | LWC only; the Apex `deleteMigratedQuote` exists and is tested |
 | B4 | **Jest** tests for the LWC | Node.js is not installed (D-45) | `lwc/migrationConsole/__tests__/` |
 | B5 | **Celery + Redis** worker, `acks_late`, `max_retries=3` | No Docker/Redis; BackgroundTasks instead (D-47) | `workers/tasks.py`: `run_batch` / `migrate_chunk` are plain functions, ready to wrap |
-| B6 | **Docker / docker-compose** (api, worker, redis) | Virtualization is off and there is no admin (D-52) | `migration-service/` |
+| B6 | ~~Docker / docker-compose~~ **built in Phase 13** as one container (D-68). Still open: the worker + redis services, which come with B5 | No local Docker (D-52), so the image is tested in GitHub Actions (D-72) | `migration-service/Dockerfile`, `docker-compose.yml` |
 | B7 | **Retries** for transient errors (5xx, 429, `REQUEST_LIMIT_EXCEEDED`) via tenacity | Basic (D-50) | `sf/auth.py` `SalesforceClient.request`, `sf/bulk.py` |
 | B8 | Concurrent extract queries | Basic (D-58) | `migration/extract.py` |
 | B9 | `Sforce-Limit-Info` logging, structlog, no-PII log review | Basic (D-50) | `sf/auth.py`, logging setup |
@@ -56,7 +59,7 @@ Cross-cutting docs:
 | B11 | respx-mocked unit tests for bulk/extract/load; ≥ 85 % coverage; ruff + mypy | Basic (D-50) | `migration-service/tests/` |
 | B12 | ~~500-quote volume run~~ **done** (D-67: 500/500 in 200 s). Still open: the **kill-a-worker** recovery test | There is no separate worker (D-47) | Needs Celery (B5) |
 | B13 | **Postman collection** for the Salesforce Bulk/REST APIs and the service | Your decision: skip for now (D-65) | See [Data-Flow-and-APIs.md](Data-Flow-and-APIs.md): every endpoint is listed there, ready to turn into requests |
-| B14 | **Stable hosting** for the service (fixed URL, TLS, process manager) instead of the Cloudflare quick tunnel | Local only for now (D-55) | Then run `Set-ServiceEndpoint.ps1` once with the fixed URL |
+| B14 | **Stable hosting** for the service (fixed URL, TLS) instead of the Cloudflare quick tunnel. **Prepared in Phase 13:** the image, a platform checklist and the cut-over steps | Needs a host to be chosen (D-71) | [Phase-13 §5–6](phases/Phase-13-Docker-Cloud-Hosting.md); then run `Set-ServiceEndpoint.ps1` once with the fixed URL |
 | B15 | **Rotate the ECA consumer secret** (it was pasted into `config.py` once) | Your action | Setup → External Client App Manager → Migration Integration (D-56) |
 | B16 | 409 ("batch already accepted") treated as success | Spec literal: only 202 is success (D-41) | `MigrationDispatchQueueable` |
 | B17 | The old batch is left empty (0 jobs) after `retryFailed` | Accepted (D-43) | Controller |

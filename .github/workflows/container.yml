@@ -1,0 +1,91 @@
+# Phase 13 (D-72): build and smoke-test the migration-service image. There is no Docker on the dev laptop (D-52).
+# Uses dummy secrets only. It never calls Salesforce and needs no repository secrets.
+name: migration-service container
+
+on:
+  push:
+    paths:
+      - "migration-service/**"
+      - ".github/workflows/container.yml"
+  pull_request:
+    paths:
+      - "migration-service/**"
+      - ".github/workflows/container.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-smoke-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: migration-service
+    env:
+      IMAGE: cpq2rca-migration-service:ci
+      CLIENT_ID: ci-client
+      CLIENT_SECRET: ci-secret-not-real
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the image
+        run: docker build -t "$IMAGE" .
+
+      - name: The image holds no secrets or local files
+        run: |
+          docker run --rm "$IMAGE" sh -c 'test ! -e /app/.env && test ! -e /app/tests && test ! -e /app/.venv && ! ls /app/*.key 2>/dev/null'
+
+      - name: Offline tests inside the image
+        run: |
+          docker run --rm -v "$PWD/tests:/app/tests:ro" -v "$PWD/pytest.ini:/app/pytest.ini:ro" \
+            "$IMAGE" python -m pytest -p no:cacheprovider -q
+
+      - name: Start the container
+        run: |
+          docker volume create cpq2rca-ci-data
+          docker run -d --name svc -p 8000:8000 -v cpq2rca-ci-data:/app/data \
+            -e SERVICE_CLIENT_ID="$CLIENT_ID" -e SERVICE_CLIENT_SECRET="$CLIENT_SECRET" \
+            -e SERVICE_TOKEN_SECRET=ci-token-secret-not-real "$IMAGE"
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/healthz && exit 0; sleep 1; done
+          docker logs svc; exit 1
+
+      - name: Smoke test /healthz, /oauth/token and /v1/migrations (202, then 409)
+        run: |
+          set -euo pipefail
+          test "$(curl -fsS http://127.0.0.1:8000/healthz)" = '{"status":"ok"}'
+          TOKEN=$(curl -fsS -X POST http://127.0.0.1:8000/oauth/token \
+            -d grant_type=client_credentials -d client_id="$CLIENT_ID" -d client_secret="$CLIENT_SECRET" \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8000/oauth/token \
+            -d grant_type=client_credentials -d client_id="$CLIENT_ID" -d client_secret=wrong)" = 401
+          BODY='{"batchId":"a1MCI0000000001AA","orgId":"00D000000000000","requestedBy":"005CI","jobs":[{"jobId":"a1NCI0000000001AA","cpqQuoteId":"a0zCI0000000001AA"}]}'
+          post() { curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8000/v1/migrations \
+            -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d "$BODY"; }
+          test "$(post)" = 202
+          test "$(post)" = 409
+
+      - name: The idempotency store survives a restart (volume, D-70)
+        run: |
+          set -euo pipefail
+          docker restart svc
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/healthz >/dev/null && break; sleep 1; done
+          TOKEN=$(curl -fsS -X POST http://127.0.0.1:8000/oauth/token \
+            -d grant_type=client_credentials -d client_id="$CLIENT_ID" -d client_secret="$CLIENT_SECRET" \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')
+          CODE=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8000/v1/migrations \
+            -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+            -d '{"batchId":"a1MCI0000000001AA","orgId":"00D000000000000","requestedBy":"005CI","jobs":[{"jobId":"a1NCI0000000001AA","cpqQuoteId":"a0zCI0000000001AA"}]}')
+          test "$CODE" = 409
+
+      - name: Container health status
+        run: |
+          for i in $(seq 1 20); do
+            s=$(docker inspect -f '{{.State.Health.Status}}' svc); echo "health: $s"
+            [ "$s" = healthy ] && exit 0; sleep 3
+          done
+          exit 1
+
+      - name: Logs
+        if: always()
+        run: docker logs svc || true

@@ -2,8 +2,6 @@
 Basic version: token cached in memory, refreshed once on HTTP 401 (see SalesforceClient.request)."""
 import time
 from dataclasses import dataclass
-from pathlib import Path
-
 import httpx
 import jwt
 
@@ -38,7 +36,7 @@ class SalesforceAuth:
         self._token = None
 
     def _login(self) -> SfToken:
-        key = Path(self.s.sf_private_key_path).read_text(encoding="utf-8")
+        key = self.s.private_key()
         claims = {"iss": self.s.consumer_key(), "sub": self.s.sf_username,
                   "aud": self.s.sf_login_url, "exp": int(time.time()) + 180}
         assertion = jwt.encode(claims, key, algorithm="RS256")

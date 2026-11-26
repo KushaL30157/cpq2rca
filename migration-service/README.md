@@ -2,7 +2,7 @@
 
 A FastAPI service. It receives migration batches from Salesforce and runs the pipeline: **extract** (Bulk API 2.0 queries) → **validate** → **transform** → **load** (Bulk ingest stages A–D, with compensation) → **callback** (job/batch status in Salesforce).
 
-**Basic, positive-flow version** (DECISIONS D-47…D-61): a FastAPI background task instead of Celery/Redis, no Docker, no retries yet. See [../docs/Project-Summary.md](../docs/Project-Summary.md) for the backlog.
+**Basic, positive-flow version** (DECISIONS D-47…D-61): a FastAPI background task instead of Celery/Redis, no retries yet. Since Phase 13 it also runs as **one Docker container** (D-68…D-72). See [../docs/Project-Summary.md](../docs/Project-Summary.md) for the backlog.
 
 ## Setup (Windows, Python 3.12)
 ```powershell
@@ -28,6 +28,15 @@ powershell -ExecutionPolicy Bypass -File scripts\phase8\Restart-LocalApi.ps1    
 powershell -ExecutionPolicy Bypass -File scripts\phase8\Stop-LocalService.ps1
 ```
 
+**With Docker** (Phase 13; on a machine that has Docker):
+```bash
+CPQ2RCA_JWT_DIR=/path/to/jwt docker compose up -d --build    # one container on :8000; key + consumer key mounted as secrets
+```
+- Configuration comes from environment variables. The key can also be given as PEM text in `SF_PRIVATE_KEY`.
+- `/app/data` must be a persistent volume (the compose file has one).
+- Run exactly 1 replica. Salesforce needs HTTPS and a fixed URL in front of the container.
+- See [Phase 13](../docs/phases/Phase-13-Docker-Cloud-Hosting.md).
+
 | Endpoint | Purpose |
 |---|---|
 | `GET /healthz` | 200 `{"status":"ok"}` |
@@ -36,7 +45,7 @@ powershell -ExecutionPolicy Bypass -File scripts\phase8\Stop-LocalService.ps1
 
 ## Test
 ```powershell
-.\.venv\Scripts\python -m pytest                                  # offline: gateway, validate, transform (never calls the org)
+.\.venv\Scripts\python -m pytest                                  # offline: gateway, key loading, validate, transform (never calls the org)
 .\.venv\Scripts\python -m pytest -m live -o addopts=""            # live, against cpq2rca as the integration user
 ```
 
@@ -54,6 +63,7 @@ powershell -ExecutionPolicy Bypass -File scripts\phase8\Stop-LocalService.ps1
 | `app/sf/auth.py` | JWT Bearer login as the integration user; `SalesforceClient` (re-logs in once on 401) |
 | `app/sf/bulk.py` | Bulk API 2.0 `query()` / `ingest()` |
 | `app/sf/rest.py` | `query()` (tracking data) and `patch_records()` (sObject Collections) |
-| `data/` | Runtime files (gitignored): logs, tunnel URL, pids, idempotency DB |
+| `data/` | Runtime files (gitignored): logs, tunnel URL, pids, idempotency DB. In the image: `/app/data` (`DATA_DIR`), a volume |
+| `Dockerfile`, `.dockerignore`, `docker-compose.yml` | One-container image and compose file (Phase 13). The CI build/smoke test is in `../.github/workflows/container.yml` |
 
 APIs and data flow: [../docs/Data-Flow-and-APIs.md](../docs/Data-Flow-and-APIs.md). Auth: [../docs/Connectivity-and-Auth.md](../docs/Connectivity-and-Auth.md).

@@ -25,6 +25,7 @@ This file is the execution and tracking plan. The spec stays the source of truth
 | 10 | Pipeline pure logic: validate + transform, basic: [doc](phases/Phase-10-Validate-Transform.md) | Python | 8 | ✅ 2026-11-24 |
 | 11 | Pipeline I/O: extract, load A–D, callback, basic: [doc](phases/Phase-11-Pipeline.md) | Python | 9, 10 | ✅ 2026-11-25 |
 | 12 | End-to-end acceptance + docs, basic: [doc](phases/Phase-12-E2E-Acceptance.md) · [summary + backlog](Project-Summary.md) | All | 1–11 | ✅ 2026-11-25 |
+| 13 | Container & cloud hosting, basic (one container, cloud-neutral; D-68): [doc](phases/Phase-13-Docker-Cloud-Hosting.md) | Python / ops | 8–12 | ◐ 2026-11-25 (local tests pass; CI + cut-over pending) |
 
 Status legend: ☐ not started · ◐ in progress · ✅ done (all exit tests pass) · ⛔ blocked
 
@@ -307,6 +308,8 @@ Idempotency: a Redis `SETNX` on `batchId` stores the `requestId`, and a repeat r
 - [ ] p95 POST latency is under 200 ms locally
 - [ ] `ruff` and `mypy` are clean
 
+**Note (2026-11-25):** the basic Phase 8 skipped Celery and Docker (D-47, D-50). The `Dockerfile` and `docker-compose.yml` (one container, no Celery yet) are delivered in **Phase 13** (D-68).
+
 ---
 
 ### Phase 9: Python Salesforce clients
@@ -388,6 +391,26 @@ Idempotency: a Redis `SETNX` on `batchId` stores the `requestId`, and a repeat r
 4. Write `README.md` (setup, env, run, deploy) and finalize `DECISIONS.md`.
 
 **Exit tests:** every box above is ticked, with evidence (record Ids or screenshots) linked here.
+
+---
+
+### Phase 13: Container & cloud hosting (basic)
+Added 2026-11-25 (backlog B6, B14). Details and evidence: [Phase-13-Docker-Cloud-Hosting.md](phases/Phase-13-Docker-Cloud-Hosting.md).
+
+**Tasks**
+1. `SF_PRIVATE_KEY` (PEM text) as an alternative to `SF_PRIVATE_KEY_PATH` (D-69), with offline tests.
+2. `Dockerfile` (non-root, `--host 0.0.0.0 --workers 1`, `HEALTHCHECK`, volume `/app/data`) and `.dockerignore`.
+3. `docker-compose.yml`: one service; the key and consumer key as secrets; a persistent volume for the SQLite store (D-70).
+4. GitHub Actions workflow that builds and smoke-tests the image (D-72).
+5. Cut-over: run `Set-ServiceEndpoint.ps1` once with the fixed HTTPS URL (D-71).
+
+**Exit tests**
+- [x] `pytest` offline passes, including the new key tests (14 passed)
+- [x] Live JWT login with the key supplied only through `SF_PRIVATE_KEY`
+- [x] Env-only local run: healthz 200, 401 on a wrong secret, 202 → 409, 409 still after a restart
+- [ ] CI: image builds, no secrets in it, pytest inside it, smoke test and `healthy`
+- [ ] On a Docker host: `docker compose up` → `/healthz` 200
+- [ ] Hosted: Q1 migrates through the fixed URL; service down → Dispatch Failed → Retry Failed works
 
 ---
 

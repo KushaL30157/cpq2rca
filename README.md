@@ -26,7 +26,8 @@ flowchart LR
 |---|---|
 | `force-app/main/default/` | Salesforce metadata: fields, tracking objects, permission sets, External Client App, Named/External Credential, Apex, LWC, App Page |
 | `test-metadata/` | Test-only metadata (the scoped validation rule for Q5); never part of a `force-app` deploy |
-| `migration-service/` | Python 3.12 service: FastAPI gateway, Salesforce clients, migration pipeline ([README](migration-service/README.md)) |
+| `migration-service/` | Python 3.12 service: FastAPI gateway, Salesforce clients, migration pipeline, Dockerfile + compose ([README](migration-service/README.md)) |
+| `.github/workflows/` | CI: build and smoke-test the service image (Phase 13) |
 | `scripts/apex/` | Seed, verify, cleanup and end-to-end scripts (phase-prefixed) |
 | `scripts/phase3/`, `scripts/phase8/`, `scripts/jwt/` | Integration-user checks, service/tunnel start-stop, endpoint/credential setup, JWT key generation |
 | `scripts/spike/phase0/` | Bulk API spike inputs and evidence |
@@ -52,6 +53,8 @@ powershell -ExecutionPolicy Bypass -File scripts\phase8\Set-ServiceEndpoint.ps1 
 ```
 Deploying the metadata: `sf project deploy start --source-dir force-app --target-org cpq2rca`.
 
+**Hosted instead of the tunnel:** the service also runs as one Docker container behind a fixed HTTPS URL. See [docs/phases/Phase-13-Docker-Cloud-Hosting.md](docs/phases/Phase-13-Docker-Cloud-Hosting.md) and [How-To §12](docs/How-To.md).
+
 More use cases (retry, delete and re-migrate, product mapping, re-seeding, tests, troubleshooting): **[docs/How-To.md](docs/How-To.md)**.
 
 ## Documentation
@@ -63,7 +66,7 @@ More use cases (retry, delete and re-migrate, product mapping, re-seeding, tests
 | [docs/How-To.md](docs/How-To.md) | Step-by-step use cases |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Decision log D-1… (every deviation and finding) |
 | [docs/RCA_Migration_Phased_Plan.md](docs/RCA_Migration_Phased_Plan.md) | 13-phase plan and tracker |
-| [docs/phases/](docs/phases/) | One doc per phase (0–12), with test evidence |
+| [docs/phases/](docs/phases/) | One doc per phase (0–13), with test evidence. Phase 13 = Docker / cloud hosting |
 | [docs/RCA_Python_Migration_Build_Prompt.md](docs/RCA_Python_Migration_Build_Prompt.md) | The original specification |
 
 ## Ground rules

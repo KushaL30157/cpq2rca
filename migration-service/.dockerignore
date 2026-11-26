@@ -1,0 +1,16 @@
+# Never send secrets, local runtime files or dev tooling into the image build (D-69).
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+**/consumer_key.txt
+.venv/
+data/
+tests/
+.pytest_cache/
+**/__pycache__/
+*.pyc
+docker-compose.yml
+Dockerfile
+README.md

@@ -93,6 +93,8 @@ Code: [workers/tasks.py](../migration-service/app/workers/tasks.py) (`migrate_ch
 | S13 | GET | `/services/data/v68.0/query?q=SELECT Status__c FROM Migration_Job__c WHERE Migration_Batch__c = …` | Batch completion check (tracking data only) | `sf/rest.py` `query` |
 
 ### 5.2 APIs called by Salesforce
+`<service>` is the Cloudflare tunnel URL locally, or the fixed HTTPS URL when the service runs in a container ([Phase 13](phases/Phase-13-Docker-Cloud-Hosting.md)). The calls are the same either way.
+
 | # | Method | Path | Purpose | Code |
 |---|---|---|---|---|
 | P1 | POST | `<service>/oauth/token` (`grant_type=client_credentials` + `client_id`/`client_secret`, form or Basic) | Token for the callout (issued by the External Credential automatically) | External Credential `Migration_Service` → `app/api/main.py` |

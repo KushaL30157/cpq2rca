@@ -1,0 +1,32 @@
+# Phase 13: run the migration service as ONE container (D-68). Run from migration-service/:
+#   CPQ2RCA_JWT_DIR=<folder with migration_integration.key and consumer_key.txt> docker compose up -d --build
+# - .env supplies the non-file settings (SF_USERNAME, SERVICE_* secrets, ...). The Windows paths in it are overridden below.
+# - The JWT key and consumer key are mounted as secrets, never copied into the image (D-69).
+# - The "data" volume keeps the SQLite idempotency store across restarts (D-70).
+# - Salesforce needs HTTPS: put a TLS proxy / load balancer in front of port 8000 and give it a fixed URL (D-71).
+services:
+  api:
+    build: .
+    image: cpq2rca-migration-service:latest
+    env_file: .env
+    environment:
+      SF_PRIVATE_KEY_PATH: /run/secrets/sf_private_key
+      SF_CLIENT_ID_FILE: /run/secrets/sf_consumer_key
+      DATA_DIR: /app/data
+    secrets:
+      - sf_private_key
+      - sf_consumer_key
+    volumes:
+      - data:/app/data
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+secrets:
+  sf_private_key:
+    file: ${CPQ2RCA_JWT_DIR:?set CPQ2RCA_JWT_DIR to the folder that holds migration_integration.key}/migration_integration.key
+  sf_consumer_key:
+    file: ${CPQ2RCA_JWT_DIR:?set CPQ2RCA_JWT_DIR}/consumer_key.txt
+
+volumes:
+  data:
