@@ -201,3 +201,20 @@ def test_run_reprice_batch_with_nothing_to_do_is_skipped_and_failure_is_with_err
     reprice.try_start("k1")
     assert tasks.run_reprice("k1", batch_id="b", sf=object())["Failed"] == 1
     assert batch_writes[-1]["Reprice_Status__c"] == "Completed With Errors"
+
+
+def test_reprice_batch_with_onlyUnpriced_false_reprices_priced_jobs(monkeypatch):
+    """Phase 17 (Reprice Selected): every job of the Reprice batch is repriced, priced or not."""
+    from app.workers import tasks
+    rows = [{"Id": "jP", "Reprice_Status__c": "Queued", "RCA_Quote__c": "q1", "RCA_Quote__r": {"CalculationStatus": "CompletedWithTax"}},
+            {"Id": "jU", "Reprice_Status__c": "Queued", "RCA_Quote__c": "q2", "RCA_Quote__r": {"CalculationStatus": "NotStarted"}}]
+    repriced, batch_writes = [], []
+    monkeypatch.setattr(tasks.status, "set_batch", lambda sf, b, **f: batch_writes.append(f))
+    monkeypatch.setattr(tasks.status, "update_jobs", lambda sf, ups: None)
+    monkeypatch.setattr(tasks, "select_reprice_jobs", lambda sf, b, j: rows)
+    monkeypatch.setattr(tasks.reprice, "reprice_quotes",
+                        fake_reprice(lambda it: repriced.append(it.quote_id) or reprice.RepriceOutcome(True)))
+    reprice.try_start("kb")
+    counts = tasks.run_reprice("kb", batch_id="rb", only_unpriced=False, sf=object())
+    assert sorted(repriced) == ["q1", "q2"] and counts == {"Succeeded": 2, "Failed": 0, "Skipped": 0}
+    assert batch_writes[-1]["Reprice_Status__c"] == "Completed"

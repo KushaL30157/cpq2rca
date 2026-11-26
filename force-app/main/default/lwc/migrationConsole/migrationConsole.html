@@ -3,6 +3,19 @@
         <div slot="actions">
             <lightning-button label="Refresh" onclick={handleRefresh} class="slds-m-left_x-small"></lightning-button>
             <lightning-button variant="brand" label="Migrate Selected" onclick={handleMigrate} disabled={migrateDisabled} class="slds-m-left_x-small"></lightning-button>
+            <lightning-button variant="brand-outline" label="Reprice Selected" onclick={handleReprice} disabled={migrateDisabled} class="slds-m-left_x-small"></lightning-button>
+        </div>
+
+        <div class="slds-p-horizontal_small slds-grid slds-gutters slds-grid_vertical-align-end slds-m-bottom_small">
+            <div class="slds-col slds-size_1-of-4">
+                <lightning-combobox label="Migration Status" value={migrationFilter} options={migrationFilterOptions}
+                    onchange={handleMigrationFilter}></lightning-combobox>
+            </div>
+            <div class="slds-col slds-size_1-of-4">
+                <lightning-combobox label="Reprice Status" value={repriceFilter} options={repriceFilterOptions}
+                    onchange={handleRepriceFilter}></lightning-combobox>
+            </div>
+            <div class="slds-col slds-text-color_weak">{quoteCount}</div>
         </div>
 
         <div class="slds-p-horizontal_small">
@@ -10,6 +23,7 @@
                 key-field="id"
                 data={quotes}
                 columns={quoteColumns}
+                selected-rows={selectedRowKeys}
                 onrowselection={handleRowSelection}>
             </lightning-datatable>
         </div>
@@ -18,14 +32,16 @@
             <div class="slds-p-around_small slds-m-top_medium slds-box">
                 <div class="slds-grid slds-grid_align-spread slds-m-bottom_small">
                     <div>
-                        <strong>Batch {batch.Name}</strong>: {batch.Status__c}
-                        &nbsp;({batch.Succeeded_Jobs__c} succeeded, {batch.Failed_Jobs__c} failed, {batch.Total_Jobs__c} total)
+                        <strong>{batchTitle}</strong>
+                        <template lwc:if={isReprice}>&nbsp;({batch.Total_Jobs__c} quotes)</template>
+                        <template lwc:else>: {batch.Status__c}
+                            &nbsp;({batch.Succeeded_Jobs__c} succeeded, {batch.Failed_Jobs__c} failed, {batch.Total_Jobs__c} total)</template>
                     </div>
                     <template lwc:if={canRetry}>
                         <lightning-button label="Retry Failed" onclick={handleRetry}></lightning-button>
                     </template>
                 </div>
-                <lightning-progress-bar value={progress} size="large"></lightning-progress-bar>
+                <template lwc:if={isMigrationBatch}><lightning-progress-bar value={progress} size="large"></lightning-progress-bar></template>
                 <div class="slds-m-top_small"><strong>Reprice</strong>: {repriceLabel}</div>
                 <lightning-progress-bar value={repriceProgress} size="large" variant="circular"></lightning-progress-bar>
                 <div class="slds-m-top_x-small slds-text-color_weak">{timings}</div>

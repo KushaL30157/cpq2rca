@@ -35,7 +35,7 @@ flowchart LR
 
 | Area | Change |
 |---|---|
-| Salesforce | New `Migration_Job__c` fields: `Reprice_Status__c` (Not Run / Queued / Succeeded / Failed / Skipped), `Reprice_Error__c` (Long Text), `Repriced_At__c`. FLS: `Migration_Integration` + `Migration_Admin` edit, `Migration_Console_User` read. Job layout section "Reprice". Deploy `0AfdN00000KRLxrSAH` |
+| Salesforce | New `Migration_Job__c` fields: `Reprice_Status__c` (Not Run / Queued / Succeeded / Failed / Skipped; Not Run deactivated in Phase 17, D-99), `Reprice_Error__c` (Long Text), `Repriced_At__c`. FLS: `Migration_Integration` + `Migration_Admin` edit, `Migration_Console_User` read. Job layout section "Reprice". Deploy `0AfdN00000KRLxrSAH` |
 | [app/sf/rca.py](../../migration-service/app/sf/rca.py) | `place_sales_transaction()`: builds the tested body. Success = HTTP 2xx **and** `isSuccess` (D-76). A timeout or HTTP error becomes a failed result instead of an exception |
 | [app/migration/reprice.py](../../migration-service/app/migration/reprice.py) | `reprice_quotes()` / `reprice_items()`: Opportunity grouping, thread pool, status check, one re-run. An in-process guard (`try_start` / `finish`) allows one run per target at a time |
 | [app/workers/tasks.py](../../migration-service/app/workers/tasks.py) | `run_batch` calls `run_reprice` after the last chunk. `run_reprice`: selects the jobs, skips priced quotes (a job already `Succeeded` is not overwritten), sets `Queued`, writes the results. **It never changes the job `Status__c` or the batch status**, and an exception there is only logged |

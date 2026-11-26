@@ -76,6 +76,7 @@
     <fieldPermissions><editable>true</editable><field>QuoteLineItem.SubscriptionTerm</field><readable>true</readable></fieldPermissions>
     <!-- ===== Tracking objects: read/edit ===== -->
     <fieldPermissions><editable>true</editable><field>Migration_Batch__c.Status__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Batch__c.Type__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>Migration_Batch__c.Total_Jobs__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>Migration_Batch__c.Succeeded_Jobs__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>Migration_Batch__c.Failed_Jobs__c</field><readable>true</readable></fieldPermissions>

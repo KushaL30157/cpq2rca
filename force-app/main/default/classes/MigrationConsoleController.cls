@@ -10,6 +10,14 @@ public with sharing class MigrationConsoleController {
     private static final Set<String> BLOCKING_STATUSES = new Set<String>{
         'Queued', 'Extracting', 'Validating', 'Transforming', 'Loading', 'Succeeded'
     };
+    // Phase 17: a migration still running blocks a reprice; so does a reprice still running (unless stuck > 30 min).
+    private static final Set<String> MIGRATION_RUNNING = new Set<String>{ 'Queued', 'Extracting', 'Validating', 'Transforming', 'Loading' };
+    private static final Set<String> REPRICE_RUNNING = new Set<String>{ 'Queued', 'In Progress' };
+    // Filter values besides the picklist values (Phase 17)
+    public static final String FILTER_ALL = 'All';
+    public static final String FILTER_NONE = 'None';
+    @TestVisible private static Integer repriceStuckMinutes = 30;
+    private static final Integer MAX_LISTED = 20;
 
     public class QuoteRow {
         @AuraEnabled public Id id;
@@ -25,14 +33,43 @@ public with sharing class MigrationConsoleController {
         @AuraEnabled public Id rcaQuoteId;
     }
 
+    public class FilterOptions {
+        @AuraEnabled public List<String> migration;
+        @AuraEnabled public List<String> reprice;
+    }
+
+    /**
+     * Phase 17: console filter values = All, None (no job / no reprice status), then the active values of the
+     * Migration_Job__c.Status__c and Reprice_Status__c picklists, so the filters always match the statuses written.
+     */
+    @AuraEnabled(cacheable=true)
+    public static FilterOptions getFilterOptions() {
+        FilterOptions o = new FilterOptions();
+        o.migration = withAllAndNone(Migration_Job__c.Status__c.getDescribe().getPicklistValues());
+        o.reprice = withAllAndNone(Migration_Job__c.Reprice_Status__c.getDescribe().getPicklistValues());
+        return o;
+    }
+
+    private static List<String> withAllAndNone(List<Schema.PicklistEntry> entries) {
+        List<String> values = new List<String>{ FILTER_ALL, FILTER_NONE };
+        for (Schema.PicklistEntry e : entries) {
+            if (e.isActive()) { values.add(e.getValue()); }
+        }
+        return values;
+    }
+
     public class BatchStatus {
         @AuraEnabled public Migration_Batch__c batch;
         @AuraEnabled public List<Migration_Job__c> jobs;
     }
 
-    /** Up to MAX_QUOTES (2000) CPQ quotes (Type = Quote). migrationFilter: Pending / Migrated / All (blank = All). */
+    /**
+     * Up to MAX_QUOTES (2000) CPQ quotes (Type = Quote).
+     * migrationFilter / repriceFilter (Phase 17): All (or blank) = no filter; None = no job (never migrated) /
+     * no reprice status (never repriced); any other value = that Migration_Job__c Status__c / Reprice_Status__c.
+     */
     @AuraEnabled(cacheable=true)
-    public static List<QuoteRow> getQuotes(String statusFilter, Id accountId, String migrationFilter) {
+    public static List<QuoteRow> getQuotes(String statusFilter, Id accountId, String migrationFilter, String repriceFilter) {
         String soql = 'SELECT Id, Name, SBQQ__Status__c, SBQQ__Account__r.Name, SBQQ__NetAmount__c, SBQQ__LineItemCount__c'
             + ' FROM SBQQ__Quote__c WHERE SBQQ__Type__c = \'Quote\'';
         if (String.isNotBlank(statusFilter)) { soql += ' AND SBQQ__Status__c = :statusFilter'; }
@@ -44,9 +81,7 @@ public with sharing class MigrationConsoleController {
         List<QuoteRow> rows = new List<QuoteRow>();
         for (SBQQ__Quote__c q : quotes) {
             Migration_Job__c job = jobs.get(String.valueOf(q.Id));
-            Boolean migrated = job != null && job.Status__c == 'Succeeded';
-            if (migrationFilter == 'Pending' && migrated) { continue; }
-            if (migrationFilter == 'Migrated' && !migrated) { continue; }
+            if (!matches(migrationFilter, job?.Status__c) || !matches(repriceFilter, job?.Reprice_Status__c)) { continue; }
 
             QuoteRow r = new QuoteRow();
             r.id = q.Id;
@@ -83,7 +118,7 @@ public with sharing class MigrationConsoleController {
         }
         if (!blocked.isEmpty()) { throw error('Already queued or migrated: ' + String.join(blocked, ', ')); }
 
-        Migration_Batch__c batch = new Migration_Batch__c(Status__c = 'Draft', Requested_By__c = UserInfo.getUserId());
+        Migration_Batch__c batch = new Migration_Batch__c(Type__c = 'Migration', Status__c = 'Draft', Requested_By__c = UserInfo.getUserId());
         insert batch;
 
         List<Migration_Job__c> toInsert = new List<Migration_Job__c>();
@@ -104,11 +139,71 @@ public with sharing class MigrationConsoleController {
         return batch.Id;
     }
 
+    /**
+     * Phase 17: reprices the selected (already migrated) quotes as a new batch of Type__c = Reprice.
+     * All or nothing: if any selected quote is not migrated, or its migration/reprice is still running, the whole
+     * request is rejected with a list of those quotes. Every accepted quote is repriced, priced or not.
+     * The jobs move into the new batch (like retryFailed, D-43). Returns the Reprice batch Id.
+     */
+    @AuraEnabled
+    public static Id startReprice(List<Id> cpqQuoteIds) {
+        if (cpqQuoteIds == null || cpqQuoteIds.isEmpty()) { throw error('Select at least one quote.'); }
+        if (cpqQuoteIds.size() > MAX_QUOTES) { throw error('You can reprice at most ' + MAX_QUOTES + ' quotes at a time.'); }
+
+        Set<String> keys = new Set<String>();
+        for (Id i : cpqQuoteIds) { keys.add(String.valueOf(i)); }
+        Map<String, Migration_Job__c> jobs = new Map<String, Migration_Job__c>();
+        for (Migration_Job__c j : [SELECT Id, Idempotency_Key__c, Status__c, RCA_Quote__c, Reprice_Status__c, LastModifiedDate
+                                   FROM Migration_Job__c WHERE Idempotency_Key__c IN :keys]) {
+            jobs.put(j.Idempotency_Key__c, j);
+        }
+        Map<Id, String> names = new Map<Id, String>();
+        for (SBQQ__Quote__c q : [SELECT Id, Name FROM SBQQ__Quote__c WHERE Id IN :cpqQuoteIds]) { names.put(q.Id, q.Name); }
+
+        Datetime stuckBefore = System.now().addMinutes(-repriceStuckMinutes);
+        List<String> rejected = new List<String>();
+        for (String key : keys) {
+            Migration_Job__c j = jobs.get(key);
+            String reason = null;
+            if (j == null || (j.Status__c != 'Succeeded' && !MIGRATION_RUNNING.contains(j.Status__c)) || (j.Status__c == 'Succeeded' && j.RCA_Quote__c == null)) {
+                reason = 'not migrated';
+            } else if (MIGRATION_RUNNING.contains(j.Status__c)) {
+                reason = 'migration in progress';
+            } else if (REPRICE_RUNNING.contains(j.Reprice_Status__c) && j.LastModifiedDate > stuckBefore) {
+                reason = 'reprice in progress';
+            }
+            if (reason != null) {
+                String n = names.containsKey(key) ? names.get(key) : key;
+                rejected.add(n + ': ' + reason);
+            }
+        }
+        if (!rejected.isEmpty()) {
+            rejected.sort();
+            List<String> shown = new List<String>();
+            for (Integer i = 0; i < Math.min(MAX_LISTED, rejected.size()); i++) { shown.add(rejected[i]); }
+            throw error('Nothing was repriced. ' + rejected.size() + ' of ' + keys.size() + ' selected quotes cannot be repriced: '
+                + String.join(shown, '; ') + (rejected.size() > MAX_LISTED ? '; …' : ''));
+        }
+
+        Migration_Batch__c batch = new Migration_Batch__c(Type__c = 'Reprice', Status__c = 'Completed',
+            Reprice_Status__c = 'Not Started', Requested_By__c = UserInfo.getUserId());
+        insert batch;
+        List<Migration_Job__c> toUpdate = new List<Migration_Job__c>();
+        for (Migration_Job__c j : jobs.values()) {
+            toUpdate.add(new Migration_Job__c(Id = j.Id, Migration_Batch__c = batch.Id, Reprice_Status__c = 'Queued',
+                Reprice_Error__c = null, Repriced_At__c = null, Reprice_Tracker_Id__c = null));
+        }
+        update toUpdate;
+
+        System.enqueueJob(new MigrationRepriceQueueable(batch.Id));
+        return batch.Id;
+    }
+
     /** Batch and its jobs, for polling. */
     @AuraEnabled
     public static BatchStatus getBatchStatus(Id batchId) {
         BatchStatus s = new BatchStatus();
-        s.batch = [SELECT Id, Name, Status__c, Total_Jobs__c, Succeeded_Jobs__c, Failed_Jobs__c,
+        s.batch = [SELECT Id, Name, Type__c, Status__c, Total_Jobs__c, Succeeded_Jobs__c, Failed_Jobs__c,
                           Submitted_At__c, Completed_At__c, Service_Request_Id__c, Dispatch_Response__c,
                           Reprice_Status__c, Reprice_Started_At__c, Reprice_Completed_At__c, Repriced_Jobs__c, Reprice_Failed_Jobs__c
                    FROM Migration_Batch__c WHERE Id = :batchId];
@@ -125,7 +220,7 @@ public with sharing class MigrationConsoleController {
                                          WHERE Migration_Batch__c = :batchId AND Status__c = 'Failed'];
         if (failed.isEmpty()) { throw error('This batch has no failed jobs to retry.'); }
 
-        Migration_Batch__c batch = new Migration_Batch__c(Status__c = 'Draft', Requested_By__c = UserInfo.getUserId());
+        Migration_Batch__c batch = new Migration_Batch__c(Type__c = 'Migration', Status__c = 'Draft', Requested_By__c = UserInfo.getUserId());
         insert batch;
         for (Migration_Job__c j : failed) { requeue(j, batch.Id); }
         update failed;
@@ -171,6 +266,12 @@ public with sharing class MigrationConsoleController {
         j.Reprice_Status__c = null;
         j.Reprice_Error__c = null;
         j.Repriced_At__c = null;
+    }
+
+    private static Boolean matches(String filter, String value) {
+        if (String.isBlank(filter) || filter == FILTER_ALL) { return true; }
+        if (filter == FILTER_NONE) { return String.isBlank(value); }
+        return filter == value;
     }
 
     private static Map<String, Migration_Job__c> jobsByKey(List<SBQQ__Quote__c> quotes) {

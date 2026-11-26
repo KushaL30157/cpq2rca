@@ -96,15 +96,24 @@ See [Connectivity-and-Auth.md §4](Connectivity-and-Auth.md).
 | Job **SF_LOAD_ERROR** | `Error_Message__c` shows the Salesforce error for the quote or line. The quote was compensated (deleted) |
 | "Already queued or migrated" | The quote has an active or succeeded job; delete the RCA quote first (§6) to re-migrate |
 | CLI `sf` warnings about an update | Harmless (`@salesforce/cli` update available) |
-| Quote still shows "The prices aren't up to date … Refresh" | Its job's `Reprice_Status__c` is not `Succeeded`. Read `Reprice_Error__c`, then re-run §12 for that batch, or click Refresh on the quote |
-| Jobs left with `Reprice_Status__c = Queued` | The service restarted during a reprice. Re-run §12 with `-BatchId` |
+| Quote still shows "The prices aren't up to date … Refresh" | Its job's `Reprice_Status__c` is not `Succeeded`. Read `Reprice_Error__c`, then select it in the console (Reprice Status = Failed) and click **Reprice Selected** (§12), or click Refresh on the quote |
+| Jobs left with `Reprice_Status__c = Queued` | The service restarted during a reprice. After 30 min they no longer block: select them and click **Reprice Selected** (or run §12 with `-BatchId`) |
+| "Nothing was repriced. n of m selected quotes cannot be repriced: …" | The selection contains quotes that are not migrated or still running. Use the filters (Migration Status = Succeeded) and select again |
 
-## 12. Reprice migrated quotes (Phases 15–16)
+## 12. Reprice migrated quotes (Phases 15–17)
 - **Automatic:** after every batch, the service reprices the batch's Succeeded quotes (Place Sales Transaction, Force pricing, configuration skipped).
   - The results go to the job fields `Reprice_Status__c` / `Reprice_Error__c` / `Repriced_At__c`.
   - The job and batch status do not change.
   - Turn it off with `REPRICE_ENABLED=false` in `.env`.
-- **Manual (re-runs or backfill), with the service running:**
+- **From the console (Phase 17), for re-runs or any selection:**
+  1. Filter the list, e.g. Migration Status = **Succeeded** and Reprice Status = **Failed** (or **None** = never repriced).
+  2. Select the quotes and click **Reprice Selected**.
+  - Every selected quote is repriced, priced or not.
+  - If any of them is not migrated, or still migrating / repricing, nothing happens and an error lists them. Deselect those and try again.
+  - The run shows as **Reprice batch MB-…**: reprice progress, counts and "Reprice mm:ss".
+  - The jobs move into that batch, so the migration batch they came from shows fewer jobs.
+  - A dispatch failure (service down) shows as Completed With Errors, with `DISPATCH_FAILED` on the jobs. Start the service and reprice them again.
+- **Manual from a terminal (not needed in normal work), with the service running:**
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\phase15\Invoke-Reprice.ps1 -BatchId <Migration_Batch__c Id>
 powershell -ExecutionPolicy Bypass -File scripts\phase15\Invoke-Reprice.ps1 -AllUnpriced          # every succeeded job whose quote is not priced

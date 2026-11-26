@@ -1,5 +1,6 @@
-// Migration Console: basic version (DECISIONS D-44). Filters and "Delete migrated quote" come later.
+// Migration Console: basic version (DECISIONS D-44). "Delete migrated quote" comes later (B3).
 // Phase 16: after the migration the service reprices the batch; polling continues until the reprice is done.
+// Phase 17: "Reprice Selected" (a batch of Type Reprice) and the Migration / Reprice Status filters.
 import { LightningElement, wire } from 'lwc';
 import { ShowToastEvent } from 'lightning/platformShowToastEvent';
 import { refreshApex } from '@salesforce/apex';
@@ -7,11 +8,16 @@ import getQuotes from '@salesforce/apex/MigrationConsoleController.getQuotes';
 import startMigration from '@salesforce/apex/MigrationConsoleController.startMigration';
 import getBatchStatus from '@salesforce/apex/MigrationConsoleController.getBatchStatus';
 import retryFailed from '@salesforce/apex/MigrationConsoleController.retryFailed';
+import startReprice from '@salesforce/apex/MigrationConsoleController.startReprice';
+import getFilterOptions from '@salesforce/apex/MigrationConsoleController.getFilterOptions';
 
 const POLL_MS = 5000;
 const TERMINAL = ['Dispatch Failed', 'Completed', 'Completed With Errors'];
 const REPRICE_TERMINAL = ['Completed', 'Completed With Errors', 'Skipped'];
 const REPRICE_WAIT_POLLS = 24;   // stop waiting for a reprice that never starts (e.g. an old service) after ~2 min
+
+// filter values come from Apex: All, None, then the Status__c / Reprice_Status__c picklist values
+const toOptions = (values) => (values || []).map((v) => ({ label: v, value: v }));
 
 const QUOTE_COLUMNS = [
     { label: 'CPQ Quote', fieldName: 'url', type: 'url', typeAttributes: { label: { fieldName: 'name' }, target: '_blank' } },
@@ -57,6 +63,11 @@ export default class MigrationConsole extends LightningElement {
     jobColumns = JOB_COLUMNS;
     quotes = [];
     selectedIds = [];
+    selectedRowKeys = [];
+    migrationFilter = 'All';
+    repriceFilter = 'All';
+    migrationFilterOptions = toOptions(['All']);
+    repriceFilterOptions = toOptions(['All']);
     batch;
     jobs = [];
     busy = false;
@@ -64,7 +75,17 @@ export default class MigrationConsole extends LightningElement {
     timer;
     pollsAfterMigration = 0;
 
-    @wire(getQuotes, { statusFilter: null, accountId: null, migrationFilter: 'All' })
+    @wire(getFilterOptions)
+    wiredFilterOptions({ data, error }) {
+        if (data) {
+            this.migrationFilterOptions = toOptions(data.migration);
+            this.repriceFilterOptions = toOptions(data.reprice);
+        } else if (error) {
+            this.toastError(error);
+        }
+    }
+
+    @wire(getQuotes, { statusFilter: null, accountId: null, migrationFilter: '$migrationFilter', repriceFilter: '$repriceFilter' })
     wiredGetQuotes(result) {
         this.wiredQuotes = result;
         if (result.data) {
@@ -80,6 +101,22 @@ export default class MigrationConsole extends LightningElement {
 
     get hasBatch() {
         return !!this.batch;
+    }
+
+    get isReprice() {
+        return !!this.batch && this.batch.Type__c === 'Reprice';
+    }
+
+    get isMigrationBatch() {
+        return !!this.batch && this.batch.Type__c !== 'Reprice';
+    }
+
+    get batchTitle() {
+        return (this.isReprice ? 'Reprice batch ' : 'Batch ') + this.batch.Name;
+    }
+
+    get quoteCount() {
+        return this.quotes.length + ' quotes shown, ' + this.selectedIds.length + ' selected';
     }
 
     get progress() {
@@ -106,7 +143,7 @@ export default class MigrationConsole extends LightningElement {
         }
         const st = b.Reprice_Status__c || (TERMINAL.includes(b.Status__c) ? 'Starting' : 'Waiting for migration');
         return st + ' (' + (b.Repriced_Jobs__c || 0) + ' repriced, ' + (b.Reprice_Failed_Jobs__c || 0) + ' failed of '
-            + (b.Succeeded_Jobs__c || 0) + ' migrated)';
+            + (b.Succeeded_Jobs__c || 0) + (this.isReprice ? ' selected)' : ' migrated)');
     }
 
     get timings() {
@@ -114,8 +151,11 @@ export default class MigrationConsole extends LightningElement {
         if (!b) {
             return '';
         }
-        const migration = seconds(b.Submitted_At__c, b.Completed_At__c);
         const reprice = seconds(b.Reprice_Started_At__c, b.Reprice_Completed_At__c);
+        if (this.isReprice) {
+            return 'Reprice ' + mmss(reprice);
+        }
+        const migration = seconds(b.Submitted_At__c, b.Completed_At__c);
         const total = b.Reprice_Completed_At__c ? seconds(b.Submitted_At__c, b.Reprice_Completed_At__c) : null;
         return 'Migration ' + mmss(migration) + ' | Reprice ' + mmss(reprice) + ' | Total ' + mmss(total);
     }
@@ -130,6 +170,34 @@ export default class MigrationConsole extends LightningElement {
 
     handleRowSelection(event) {
         this.selectedIds = event.detail.selectedRows.map((r) => r.id);
+        this.selectedRowKeys = this.selectedIds;
+    }
+
+    handleMigrationFilter(event) {
+        this.migrationFilter = event.detail.value;
+        this.clearSelection();
+    }
+
+    handleRepriceFilter(event) {
+        this.repriceFilter = event.detail.value;
+        this.clearSelection();
+    }
+
+    clearSelection() {
+        this.selectedIds = [];
+        this.selectedRowKeys = [];
+    }
+
+    async handleReprice() {
+        this.busy = true;
+        try {
+            const batchId = await startReprice({ cpqQuoteIds: this.selectedIds });
+            this.toast('Reprice started', this.selectedIds.length + ' quotes sent to the migration service for repricing.', 'success');
+            this.startPolling(batchId);
+        } catch (error) {
+            this.toastError(error);
+            this.busy = false;
+        }
     }
 
     async handleMigrate() {
@@ -194,10 +262,10 @@ export default class MigrationConsole extends LightningElement {
         if (b.Status__c === 'Dispatch Failed' || REPRICE_TERMINAL.includes(b.Reprice_Status__c)) {
             return true;
         }
-        if (!b.Reprice_Status__c) {
+        if (!b.Reprice_Status__c || b.Reprice_Status__c === 'Not Started') {
             this.pollsAfterMigration += 1;
             if (this.pollsAfterMigration > REPRICE_WAIT_POLLS) {
-                this.toast('Reprice not started', 'The migration is done, but no reprice was reported for this batch.', 'warning');
+                this.toast('Reprice not started', 'No reprice was reported for this batch by the migration service.', 'warning');
                 return true;
             }
         }

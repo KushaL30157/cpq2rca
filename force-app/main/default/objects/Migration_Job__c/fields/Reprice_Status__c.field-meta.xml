@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
     <fullName>Reprice_Status__c</fullName>
-    <description>RCA reprice of the migrated quote (Place Sales Transaction, Phase 15), set by the service after the batch: Not Run, Queued, In Progress (async, Phase 16), Succeeded, Failed, Skipped. Never changes Status__c.</description>
+    <description>RCA reprice of the migrated quote (Place Sales Transaction, Phase 15), set by the service after the batch: blank (never repriced), Queued, In Progress (async, Phase 16), Succeeded, Failed, Skipped. Never changes Status__c. The old value Not Run (never written) is inactive since Phase 17.</description>
     <label>Reprice Status</label>
     <required>false</required>
     <trackTrending>false</trackTrending>
@@ -13,6 +13,7 @@
             <value>
                 <fullName>Not Run</fullName>
                 <default>false</default>
+                <isActive>false</isActive>
                 <label>Not Run</label>
             </value>
             <value>

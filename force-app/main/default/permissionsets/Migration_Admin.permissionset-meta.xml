@@ -86,6 +86,11 @@
     </fieldPermissions>
     <fieldPermissions>
         <editable>true</editable>
+        <field>Migration_Batch__c.Type__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
         <field>Migration_Batch__c.Reprice_Status__c</field>
         <readable>true</readable>
     </fieldPermissions>

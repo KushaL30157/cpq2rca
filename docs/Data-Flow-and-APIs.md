@@ -108,6 +108,7 @@ The job results (`Reprice_Status__c`, `Reprice_Error__c`, `Repriced_At__c`, `Rep
 |---|---|---|---|---|
 | P1 | POST | `<service>/oauth/token` (`grant_type=client_credentials` + `client_id`/`client_secret`, form or Basic) | Token for the callout (issued by the External Credential automatically) | External Credential `Migration_Service` → `app/api/main.py` |
 | P2 | POST | `callout:Migration_Service/v1/migrations` → `<service>/v1/migrations` with Bearer | Dispatch a batch | `MigrationDispatchQueueable` |
+| P4 | POST | `callout:Migration_Service/v1/reprices` → `<service>/v1/reprices` with Bearer, `{"batchId": <Reprice batch>, "onlyUnpriced": false}` | **Reprice Selected** (Phase 17): only 202 is success; otherwise the batch reprice is Completed With Errors and the jobs `DISPATCH_FAILED` | `MigrationRepriceQueueable` |
 
 ### 5.3 Python service endpoints
 | # | Method | Path | Request | Responses |
@@ -122,6 +123,6 @@ The job results (`Reprice_Status__c`, `Reprice_Error__c`, `Repriced_At__c`, `Rep
 |---|---|---|---|---|
 | A1 | POST (or PUT) | `/services/data/v68.0/named-credentials/credential` `{externalCredential:"Migration_Service", principalName:"MigrationService", principalType:"NamedPrincipal", authenticationProtocol:"Oauth", authenticationProtocolVariant:"ClientCredentialsClientSecret", credentials:{clientId, clientSecret(encrypted)}}` | Store the service client id/secret on the principal | `scripts/phase8/Set-ServicePrincipal.ps1` (via `sf api request rest`) |
 | A2 | Metadata deploy | `NamedCredential` / `ExternalCredential` `Migration_Service` | Point Salesforce at the current service URL | `scripts/phase8/Set-ServiceEndpoint.ps1` |
-| A3 | Apex (`@AuraEnabled`) | `MigrationConsoleController.getQuotes / startMigration / getBatchStatus / retryFailed / deleteMigratedQuote` | Called by the LWC (and the test scripts) | `force-app/main/default/classes/` |
+| A3 | Apex (`@AuraEnabled`) | `MigrationConsoleController.getQuotes / getFilterOptions / startMigration / startReprice / getBatchStatus / retryFailed / deleteMigratedQuote` | Called by the LWC (and the test scripts) | `force-app/main/default/classes/` |
 
 A Postman collection built from these endpoints is in the backlog (B13).

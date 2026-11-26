@@ -52,7 +52,8 @@ cd migration-service; py -3.12 -m venv .venv; .\.venv\Scripts\python -m pip inst
 powershell -ExecutionPolicy Bypass -File scripts\phase8\Start-LocalService.ps1
 powershell -ExecutionPolicy Bypass -File scripts\phase8\Set-ServiceEndpoint.ps1 -BaseUrl <printed url>
 
-# 3. Migrate: App Launcher -> "Migration Console" -> select quotes -> Migrate Selected
+# 3. Migrate: App Launcher -> "Migration Console" -> select quotes -> Migrate Selected (migrates, then reprices)
+#    Reprice only: filter (Migration Status = Succeeded) -> select -> Reprice Selected
 ```
 Deploying the metadata: `sf project deploy start --source-dir force-app --target-org cpq2rca`.
 
@@ -69,7 +70,7 @@ More use cases (retry, delete and re-migrate, product mapping, re-seeding, tests
 | [docs/How-To.md](docs/How-To.md) | Step-by-step use cases |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Decision log D-1… (every deviation and finding) |
 | [docs/RCA_Migration_Phased_Plan.md](docs/RCA_Migration_Phased_Plan.md) | 13-phase plan and tracker |
-| [docs/phases/](docs/phases/) | One doc per phase (0–12, 14–16), with test evidence. Phase 14 = reprice research (why migrated quotes show "Refresh"); 15 = the reprice after each batch + `POST /v1/reprices`; 16 = reprice status in the console + the 500-quote end-to-end run |
+| [docs/phases/](docs/phases/) | One doc per phase (0–12, 14–17), with test evidence. Phase 14 = reprice research (why migrated quotes show "Refresh"); 15 = the reprice after each batch + `POST /v1/reprices`; 16 = reprice status in the console + the 500-quote end-to-end run; 17 = the **Reprice Selected** button + status filters |
 | [docs/RCA_Python_Migration_Build_Prompt.md](docs/RCA_Python_Migration_Build_Prompt.md) | The original specification |
 
 ## Ground rules
