@@ -27,8 +27,8 @@ Shape keys have the form `Type|ordered|Status|features`, for example `Quote|fals
 | A1 | One-time + 12-month subscription, line discount | Q-00564 | ✅ | `standalone` |
 | A2 | One subscription, 24 or 36 months (whole years) | Q-00565 | ✅ | `long-term` |
 | A3 | Amendment, Renewal, Re-Quote; ordered or not | Q-00569 to Q-00575 | ✅ | Type and ordered flag are kept in tracking only |
-| A4 | Non-whole-year term (for example 18 or 30 months) | — | ⛔ | `QUOTE_DATA_NOT_RECONCILABLE`: only whole-year annual normalisation |
-| A5 | Term in non-whole months, or a prorated partial period | — | ⛔ | `QUOTE_DATA_NOT_RECONCILABLE` |
+| A4 | Non-whole-year term (for example 6, 18 or 30 months) | Q-00658 to Q-00666 | ⛔ | `QUOTE_DATA_NOT_RECONCILABLE`: only whole-year annual normalisation. Phase 21 tried and reverted (D-109): CPQ prorates by months, RCA by days (6 months: 50.00 vs 49.59) |
+| A5 | Term in non-whole months, or a prorated partial period | Q-00667 to Q-00670 | ⛔ | `QUOTE_DATA_NOT_RECONCILABLE`. Reverted with Phase 21 (D-109) |
 | A6 | Optional line (`SBQQ__Optional__c`) | — | ⛔ | `STRUCTURE_NOT_SUPPORTED` |
 | A7 | Percent-of-total pricing (support, warranty) | — | ⛔ | `STRUCTURE_NOT_SUPPORTED` |
 | A8 | Billing frequency other than Monthly, Quarterly, Semiannual or Annual (for example Invoice Plan) | — | ⛔ | `STRUCTURE_NOT_SUPPORTED` |
@@ -111,7 +111,7 @@ The order is a first estimate: most common in real CPQ data first, so the likely
 |---|---|---|
 | 1 | D2, D3 | Separate ramp beside a bundle or an attribute product. Q-00656 is the ready-made test quote |
 | 2 | B9, D4 | Product change inside a ramp, and nested bundle ramps |
-| 3 | A4, B7 | Non-annual terms and segments (18 months, quarterly ramps) |
+| 3 | A4, A5, B7 | Partial terms need a month-based RCA proration capability, or a business decision to accept RCA's day-based totals (D-109). Non-annual ramp segments are separate work |
 | 4 | A6, C14, E2 | Optional lines, options and groups |
 | 5 | A13, A14 | Discount schedules and contracted prices. Seed test quotes first to see whether the reprice drifts |
 | 6 | A9 | Amendment deltas. This needs a scope decision: today the type and ordered flag are kept in tracking only (D-100) |
@@ -126,6 +126,7 @@ All test quotes are on account `MIGTEST Phase 19` in `cpq2rca`.
 | C1130 console | `MIGTEST Phase 19 C1130` | Q-00564 to Q-00576 | as above, with [phase19_console_catalog.apex](../scripts/apex/phase19_console_catalog.apex) |
 | R20 ramp, bundle and mix | `MIGTEST Phase 19 R20` | Q-00637 to Q-00656 | [phase19_seed_r20.apex](../scripts/apex/phase19_seed_r20.apex) |
 | Phase 20 bundle ramp | `MIGTEST Phase 20 ANNUAL-BUNDLE` | Q-00657 | [phase20_seed_ramped_bundle.apex](../scripts/apex/phase20_seed_ramped_bundle.apex) |
+| P21 partial terms (held) | `MIGTEST Phase 21 P21` | Q-00658 to Q-00671 | [phase21_seed_partial_terms.apex](../scripts/apex/phase21_seed_partial_terms.apex) |
 
 ### R20 cohort detail
 
