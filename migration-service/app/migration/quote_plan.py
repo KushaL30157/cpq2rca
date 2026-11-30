@@ -6,6 +6,7 @@ from decimal import Decimal
 from app.migration.values import fmt
 
 SNAPSHOT_VERSION = 2
+BUNDLE_SNAPSHOT_VERSION = 3
 
 
 @dataclass
@@ -14,12 +15,16 @@ class PriceBaseline:
     scale: int
     subtotal: Decimal
     line_totals: dict[str, Decimal]
+    lineage: dict[str, dict] = field(default_factory=dict)
 
     def as_dict(self) -> dict:
-        return {
+        result = {
             "currency": self.currency, "scale": self.scale, "subtotal": fmt(self.subtotal),
             "lines": {key: fmt(value) for key, value in sorted(self.line_totals.items())},
         }
+        if self.lineage:
+            result["lineage"] = self.lineage
+        return result
 
     @classmethod
     def from_dict(cls, value: dict):
@@ -30,7 +35,15 @@ class PriceBaseline:
         lines = {key: Decimal(amount) for key, amount in value["lines"].items()}
         if not lines or not subtotal.is_finite() or any(not amount.is_finite() for amount in lines.values()):
             raise ValueError("Invalid amounts in price baseline")
-        return cls(value["currency"], scale, subtotal, lines)
+        return cls(value["currency"], scale, subtotal, lines, value.get("lineage", {}))
+
+
+@dataclass
+class BundlePeriod:
+    start: str
+    end: str
+    amounts: dict[str, Decimal]
+    unit_prices: dict[str, Decimal]
 
 
 @dataclass
@@ -52,11 +65,12 @@ class QuotePlan:
     relationships: dict[str, dict] = field(default_factory=dict)
     attributes: dict[str, list[dict]] = field(default_factory=dict)
     ramps: list[Ramp] = field(default_factory=list)
+    bundle_segments: list[list[str]] = field(default_factory=list)
 
-    def snapshot(self) -> str:
+    def snapshot(self, target_ids: dict[str, str] | None = None) -> str:
         # The recovery payload contains identities and mapped values only.
-        return json.dumps({
-            "version": SNAPSHOT_VERSION,
+        payload = {
+            "version": BUNDLE_SNAPSHOT_VERSION if self.bundle_segments else SNAPSHOT_VERSION,
             "source": {"id": self.header["Legacy_Quote__c"], "type": self.source_type, "ordered": self.ordered},
             "shape": self.shape,
             "topology": {
@@ -68,4 +82,10 @@ class QuotePlan:
                 "ramps": [ramp.line_ids for ramp in self.ramps],
             },
             "price": self.baseline.as_dict(),
-        }, sort_keys=True, separators=(",", ":"))
+        }
+        if self.bundle_segments:
+            payload["topology"]["bundleSegments"] = self.bundle_segments
+            if target_ids is not None:
+                payload["price"]["lineage"] = {key: {**row, "target": target_ids[key]}
+                                                for key, row in self.baseline.lineage.items()}
+        return json.dumps(payload, sort_keys=True, separators=(",", ":"))

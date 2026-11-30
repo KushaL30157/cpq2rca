@@ -148,11 +148,13 @@ def save_ramp_context(sf: SalesforceClient, quote_id: str, context_id: str) -> P
 
 
 def start_group_ramp(sf: SalesforceClient, quote_id: str, group_id: str, start: str, end: str) -> PlaceResult:
-    body = place_body(quote_id, pricing_pref="Skip")
+    body = place_body(quote_id, pricing_pref="System")
     body["groupRampAction"] = "EditGroup"
-    body["graph"]["records"].append({"referenceId": "refGroup", "record": {
+    body["graph"]["graphId"] = "updateQuote"
+    body["graph"]["records"][0]["referenceId"] = quote_id
+    body["graph"]["records"].append({"referenceId": group_id, "record": {
         "attributes": {"type": "QuoteLineGroup", "method": "PATCH", "id": group_id},
-        "IsRamped": True, "SegmentType": "Yearly", "StartDate": start, "EndDate": end,
+        "IsRamped": True, "SegmentType": "Yearly", "SortOrder": 1, "StartDate": start, "EndDate": end,
     }})
     return _structured_place(sf, body)
 

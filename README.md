@@ -73,6 +73,7 @@ More use cases (retry, delete and re-migrate, product mapping, re-seeding, tests
 | [docs/phases/](docs/phases/) | Phase documentation (0–12, 14–19). Phases 14–17 cover reprice research, implementation, end-to-end evidence, and the **Reprice Selected** button |
 | [Phase 18 research](docs/phases/Phase-18-Complex-Quote-Research.md) | How CPQ and Revenue Cloud represent complex quotes, field mappings, and decisions for review before design |
 | [Phase 19 design](docs/phases/Phase-19-Quote-Migration-Design.md) | Opt-in Python quote migration, field inventory, test fixtures, and reprice reconciliation |
+| [Phase 20 design](docs/phases/Phase-20-Ramped-Bundle-Design.md) | Annual bundles with ramped children, parent price allocation, and native RCA group ramps |
 | [docs/RCA_Python_Migration_Build_Prompt.md](docs/RCA_Python_Migration_Build_Prompt.md) | The original specification |
 
 ## Ground rules

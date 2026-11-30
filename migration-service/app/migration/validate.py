@@ -9,7 +9,7 @@ from app.core.config import Settings
 from app.migration import codes
 from app.migration.catalog import Catalog
 from app.migration.extract import CONFIG_FIELDS, GROUP_FIELDS, ExtractedChunk
-from app.migration.quote_plan import PriceBaseline, Ramp
+from app.migration.quote_plan import BundlePeriod, PriceBaseline, Ramp
 from app.migration.values import add_months_minus_day, boolean, day, number, text
 
 PRICEBOOK_ID = re.compile(r"^01s[0-9A-Za-z]{12}([0-9A-Za-z]{3})?$")   # D-8
@@ -44,6 +44,7 @@ class QuoteCheck:
     attributes: dict[str, list[dict]] = field(default_factory=dict)
     ramps: list[Ramp] = field(default_factory=list)
     unit_prices: dict[str, Decimal] = field(default_factory=dict)
+    bundle_periods: list[BundlePeriod] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
@@ -253,6 +254,12 @@ def validate_phase19(quote: dict, lines: list[dict], extracted: ExtractedChunk, 
     if any(boolean(line.get("SBQQ__Bundle__c")) and line["Id"] not in parents for line in lines):
         error(codes.STRUCTURE_NOT_SUPPORTED, "A bundle parent has no saved child relationships")
 
+    bundle_ramp = any(row["Id"] in roots for rows in segment_sets.values() for row in rows)
+    if bundle_ramp:
+        features.difference_update({"bundle", "ramp", "long-term"})
+        features.add("bundle-ramp")
+        if "group" in features or "attribute" in features:
+            error(codes.STRUCTURE_NOT_SUPPORTED, "Bundle ramps with source groups or configured attributes require a separate verification")
     check.shape = "|".join((str(quote.get("SBQQ__Type__c") or ""), str(boolean(quote.get("SBQQ__Ordered__c"))).lower(),
                            str(quote.get("SBQQ__Status__c") or ""), "+".join(sorted(features)) or "standalone"))
     source_status = text(quote.get("SBQQ__Status__c"))
@@ -291,7 +298,7 @@ def validate_phase19(quote: dict, lines: list[dict], extracted: ExtractedChunk, 
         if kind == "TermDefined":
             if not term or term <= 0 or term != int(term):
                 error(codes.QUOTE_DATA_NOT_RECONCILABLE, "A fixed term requires a positive whole number of months", lid)
-            elif term > 12:
+            elif term > 12 and not bundle_ramp:
                 count, unit = catalog.selling_terms.get(model, (None, None))
                 if (str(unit).casefold(), number(count)) not in (
                     ("annual", Decimal(1)), ("months", Decimal(12))
@@ -343,6 +350,16 @@ def validate_phase19(quote: dict, lines: list[dict], extracted: ExtractedChunk, 
         if scale not in ("Constant", "Proportional") or scale != expected_scale:
             error(codes.STRUCTURE_NOT_SUPPORTED, "Bundle quantity scaling differs from the RCA catalog", child)
             continue
+        if bundle_ramp:
+            if "DoesBundlePriceIncludeChild" not in option or (scale == "Proportional" and number(option.get("Quantity")) is None):
+                error(codes.TARGET_ACCESS_MISSING, "Bundle ramp requires readable catalog price inclusion and scaling", child)
+                continue
+            included = boolean(line["SBQQ__Bundled__c"])
+            if (included != boolean(option["DoesBundlePriceIncludeChild"]) or (included and totals[child] != 0)
+                    or (scale == "Proportional" and number(line["SBQQ__Quantity__c"])
+                        != number(line_by_id[parent]["SBQQ__Quantity__c"]) * number(option["Quantity"]))):
+                error(codes.QUOTE_DATA_NOT_RECONCILABLE, "Bundle ramp child price inclusion or quantity differs from its catalog relationship", child)
+                continue
         check.relationships[child] = {
             "MainQuoteLineId": parent, "RootQuoteLineId": root, "AssociatedQuantScaleMethod": scale,
             "ProductRelatedComponentId": option["Id"], "ProductRelationshipTypeId": option["ProductRelationshipTypeId"],
@@ -386,6 +403,15 @@ def validate_phase19(quote: dict, lines: list[dict], extracted: ExtractedChunk, 
         if rows:
             check.attributes[lid] = rows
 
+    if bundle_ramp:
+        if not check.errors:
+            precision = caps.field("QuoteLineItem", "UnitPrice").get("scale", check.baseline.scale)
+            try:
+                check.bundle_periods = _bundle_periods(line_by_id, segment_sets, roots, products, catalog, check.baseline, precision)
+            except ValueError as exc:
+                error(codes.QUOTE_DATA_NOT_RECONCILABLE, str(exc))
+        return check
+
     for rows in segment_sets.values():
         ramp = _annual_ramp(rows)
         if not ramp or any(products[lid][2] != "TermDefined" for lid in ramp.line_ids):
@@ -403,6 +429,72 @@ def validate_phase19(quote: dict, lines: list[dict], extracted: ExtractedChunk, 
     if len(set(claimed_groups)) != len(claimed_groups):
         error(codes.STRUCTURE_NOT_SUPPORTED, "Overlapping group ramp series require a shared schedule mapping")
     return check
+
+
+def _bundle_periods(lines, segment_sets, roots, products, catalog, baseline, precision) -> list[BundlePeriod]:
+    root_ids = set(roots.values())
+    if len(root_ids) != 1 or set(lines) != root_ids | set(roots):
+        raise ValueError("Bundle ramp requires one bundle and no unrelated lines")
+    root_id, = root_ids
+    if (not boolean(lines[root_id].get("SBQQ__Bundle__c"))
+            or any(text(lines[lid].get("SBQQ__RequiredBy__c")) != root_id or boolean(lines[lid].get("SBQQ__Bundle__c"))
+                   for lid in roots)):
+        raise ValueError("Bundle ramp requires one flat, static parent and its direct options")
+    if any(kind != "TermDefined" or (str(catalog.selling_terms.get(model, (None, None))[1]).casefold(),
+                                     number(catalog.selling_terms.get(model, (None, None))[0]))
+           not in {("annual", Decimal(1)), ("months", Decimal(12))} for _, model, kind in products.values()):
+        raise ValueError("Bundle ramp requires an annual term-defined selling model on every line")
+    if any(row.get("SBQQ__BillingFrequency__c") not in (None, "", "Annual") for row in lines.values()):
+        raise ValueError("Bundle ramp requires annual billing")
+
+    def bounds(row):
+        return (day(row.get("SBQQ__EffectiveStartDate__c") or row.get("SBQQ__StartDate__c")),
+                day(row.get("SBQQ__EffectiveEndDate__c") or row.get("SBQQ__EndDate__c")))
+
+    series = {}
+    calendar = None
+    for members in segment_sets.values():
+        ramp = _annual_ramp(members)
+        options = {lines[row["Id"]].get("SBQQ__ProductOption__c") for row in members}
+        if (ramp is None or len(ramp.line_ids) > 12 or any(lid not in roots for lid in ramp.line_ids)
+                or None in options or len(options) != 1 or options & series.keys()):
+            raise ValueError("A bundle option requires one contiguous, numbered annual MDQ series")
+        current = [bounds(lines[lid]) for lid in ramp.line_ids]
+        if calendar is not None and calendar != current:
+            raise ValueError("Bundle MDQ children must share the same annual boundaries")
+        calendar = current
+        series[next(iter(options))] = ramp.line_ids
+    segmented = set().union(*map(set, series.values()))
+    spanning = sorted(set(lines) - segmented)
+    static_options = [lines[lid].get("SBQQ__ProductOption__c") for lid in spanning if lid != root_id]
+    if set(static_options) & series.keys() or len(static_options) != len(set(static_options)):
+        raise ValueError("A bundle option has ambiguous source line membership")
+    if any(bounds(lines[lid]) != (calendar[0][0], calendar[-1][1]) for lid in spanning):
+        raise ValueError("Bundle parent and non-MDQ options must have dates covering the complete schedule")
+    # Matching by product within a flat segment is only safe with one product per option.
+    first = spanning + [ids[0] for ids in series.values()]
+    if len({products[lid][0] for lid in first}) != len(first):
+        raise ValueError("A bundle schedule has duplicate target products within a segment")
+    quantum = Decimal(1).scaleb(-baseline.scale)
+    if (sum(baseline.line_totals.values()) != baseline.subtotal
+            or any(value.quantize(quantum) != value for value in baseline.line_totals.values())):
+        raise ValueError("Source bundle line totals do not reconcile exactly at currency precision")
+    periods = []
+    for index, (start, end) in enumerate(calendar):
+        amounts = {ids[index]: baseline.line_totals[ids[index]] for ids in series.values()}
+        for lid in spanning:
+            total = baseline.line_totals[lid]
+            even = int(total / quantum / len(calendar)) * quantum
+            amounts[lid] = total - even * (len(calendar) - 1) if index == len(calendar) - 1 else even
+        units = {}
+        for lid, amount in amounts.items():
+            qty = number(lines[lid]["SBQQ__Quantity__c"])
+            unit = (amount / qty).quantize(Decimal(1).scaleb(-precision), rounding=ROUND_HALF_UP)
+            if (unit * qty).quantize(quantum, rounding=ROUND_HALF_UP) != amount:
+                raise ValueError(f"Unit-price precision cannot preserve {lid} in segment {index + 1}")
+            units[lid] = unit
+        periods.append(BundlePeriod(start.isoformat(), end.isoformat(), amounts, units))
+    return periods
 
 
 def _term(quote: dict, line: dict, group: dict) -> Decimal | None:

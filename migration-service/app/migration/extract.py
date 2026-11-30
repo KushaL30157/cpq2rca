@@ -154,8 +154,9 @@ def extract(bulk: BulkClient, cpq_quote_ids: list[str], capabilities: Capability
         result.configurations.setdefault(row["SBQQ__Product__c"], []).append(row)
     source_fields = ["Id"] + available("Product2", ["SBQQ__HasConfigurationAttributes__c", "SBQQ__ConfigurationType__c"])
     result.source_products = {row["Id"]: row for row in related("Product2", source_fields, "Id", cpq_product_ids)}
-    component_fields = ["Id", "ParentProductId", "ChildProductId", "ProductRelationshipTypeId", "QuantityScaleMethod"]
     if any(row.get("SBQQ__RequiredBy__c") for row in lines):
+        component_fields = ["Id", "ParentProductId", "ChildProductId", "ProductRelationshipTypeId", "QuantityScaleMethod"]
+        component_fields += available("ProductRelatedComponent", ["Quantity", "DoesBundlePriceIncludeChild"])
         for row in related("ProductRelatedComponent", component_fields, "ParentProductId", {p["Id"] for p in products}):
             catalog.components.setdefault((row["ParentProductId"], row["ChildProductId"]), []).append(row)
     crosswalks = [entry for pid, values in mappings.items() if pid in cpq_product_ids for entry in values.values()]

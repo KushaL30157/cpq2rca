@@ -3,7 +3,7 @@ Never sends ProductSellingModelId (comes from the PBE, D-2) or the standard Disc
 import json
 from decimal import ROUND_HALF_UP, Decimal
 
-from app.migration.quote_plan import QuotePlan
+from app.migration.quote_plan import PriceBaseline, QuotePlan
 from app.migration.validate import CPQ_BILLING_FREQUENCIES, QuoteCheck, ResolvedLine, _term
 from app.migration.values import add_months_minus_day, boolean, day, fmt, number, text
 
@@ -154,9 +154,40 @@ def transform_phase19(quote: dict, check: QuoteCheck, job_id: str) -> QuotePlan:
             "EndDate": text(group.get("SBQQ__EndDate__c")),
             "Discount": fmt(number(group.get("SBQQ__AdditionalDiscountRate__c"))),
         }.items() if value is not None}
-    return QuotePlan(
+    plan = QuotePlan(
         {key: value for key, value in header.items() if value is not None},
         planned_lines, check.baseline, str(quote.get("SBQQ__Type__c") or ""),
         boolean(quote.get("SBQQ__Ordered__c")), check.shape, groups, line_groups,
         check.relationships, check.attributes, check.ramps,
     )
+    if check.bundle_periods:
+        _expand_bundle(plan, check)
+    return plan
+
+
+def _expand_bundle(plan: QuotePlan, check: QuoteCheck) -> None:
+    source_lines, source_relationships = plan.lines, plan.relationships
+    plan.lines, plan.relationships = {}, {}
+    totals, lineage = {}, {}
+    claimed = set()
+    for index, period in enumerate(check.bundle_periods, start=1):
+        group = f"segment-{index}"
+        plan.groups[group] = {"Name": f"Year {index}", "StartDate": period.start, "EndDate": period.end}
+        keys = {lid: f"{lid}:{index}" for lid in sorted(period.amounts)}
+        plan.bundle_segments.append(list(keys.values()))
+        for lid, key in keys.items():
+            row = {**source_lines[lid], "StartDate": period.start, "EndDate": period.end,
+                   "BillingFrequency": "Annual", "PeriodBoundary": "Anniversary", "SubscriptionTerm": "12",
+                   "UnitPrice": fmt(period.unit_prices[lid]), "CPQ_Final_Price__c": fmt(period.unit_prices[lid])}
+            if lid in claimed:
+                row.pop("Legacy_Quote_Line__c")
+            claimed.add(lid)
+            plan.lines[key], plan.line_groups[key] = row, group
+            totals[key] = period.amounts[lid]
+            lineage[key] = {"source": lid, "start": period.start, "end": period.end}
+            if lid in source_relationships:
+                link = source_relationships[lid]
+                plan.relationships[key] = {**link, "MainQuoteLineId": keys[link["MainQuoteLineId"]],
+                                           "RootQuoteLineId": keys[link["RootQuoteLineId"]]}
+    original = plan.baseline
+    plan.baseline = PriceBaseline(original.currency, original.scale, original.subtotal, totals, lineage)

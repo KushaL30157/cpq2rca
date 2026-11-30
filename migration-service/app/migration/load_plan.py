@@ -155,10 +155,22 @@ def target_access_errors(plan: QuotePlan, caps: CapabilityCache) -> list[str]:
         specs.append(("QuoteLineItem", {"UnitPriceUplift"}, "updateable"))
     if any(ramp.group_ids for ramp in plan.ramps):
         specs.append(("QuoteLineGroup", {"Type", "ParentQuoteLineGroupId"}, "createable"))
+    if plan.bundle_segments:
+        specs.extend([
+            ("QuoteLineItem", {"QuoteId"}, "createable"),
+            ("QuoteLineItem", line_fields - {"Product2Id", "PricebookEntryId", "QuoteLineGroupId"}, "updateable"),
+            ("QuoteLineGroup", {"Type", "ParentQuoteLineGroupId"}, "createable"),
+            ("QuoteLineGroup", {"Name", "IsRamped", "SegmentType", "SortOrder", "StartDate", "EndDate"}, "updateable"),
+        ])
     errors = [f"{obj}.{key} ({operation})" for obj, fields, operation in specs
               for key in _catalog_safe_fields(caps, obj, fields, operation)]
     if not caps.readable("QuoteLineItem", ["QuoteLineGroupId"]):
         errors.append("QuoteLineItem.QuoteLineGroupId readback")
+    if plan.bundle_segments:
+        if not caps.readable("QuoteLineGroup", ["RLM_RampMode__c", "RLM_UpliftPercent__c"]):
+            errors.append("QuoteLineGroup.RLM_RampMode__c and RLM_UpliftPercent__c read access required by org triggers")
+        if not caps.readable("QuoteLineItem", ["RampIdentifier", "SegmentIdentifier"]):
+            errors.append("QuoteLineItem native ramp and segment identifiers readback")
     for obj, fields, _ in specs:
         if not caps.readable(obj, sorted(fields)):
             errors.append(f"{obj} readback of planned fields")
@@ -350,6 +362,87 @@ def _attribute_rows(plan: QuotePlan, ids: dict) -> list[dict]:
     return [{"QuoteLineItemId": ids[lid], **row} for lid, values in plan.attributes.items() for row in values]
 
 
+def _match_ramped_bundle(sf, quote_id: str, plan: QuotePlan, segment_count: int, *, verify_values: bool = False) -> dict[str, str]:
+    where = f"QuoteId IN {soql_in([quote_id])}"
+    groups = _scoped(sf, "QuoteLineGroup", ["Type", "ParentQuoteLineGroupId", "StartDate", "EndDate",
+                                          "IsRamped", "SegmentType"], where)
+    schedules = [row for row in groups if row.get("Type") == "RampScheduleGroup" and not row.get("ParentQuoteLineGroupId")]
+    if len(schedules) != 1 or len(groups) != segment_count + 1:
+        raise WriteRejected("RCA did not save exactly one bundle schedule and the expected segments")
+    group_dates = {(row["StartDate"], row["EndDate"]): row["Id"] for row in groups
+                   if row.get("ParentQuoteLineGroupId") == schedules[0]["Id"] and row.get("IsRamped")
+                   and row.get("Type") == "CPQQuoteGroup" and row.get("SegmentType") == "Yearly"}
+    if len(group_dates) != segment_count:
+        raise WriteRejected("Bundle segment membership or dates are ambiguous")
+    fields = set().union(*(row.keys() for row in plan.lines.values())) - {"Quote.Legacy_Quote__c"}
+    fields.update(("Legacy_Quote_Line__c", "QuoteLineGroupId", "RampIdentifier", "SegmentIdentifier"))
+    lines = _read_lines(sf, quote_id, fields)
+    count = sum(len(keys) for keys in plan.bundle_segments[:segment_count])
+    if len(lines) != count:
+        raise WriteRejected("RCA saved a missing or duplicate ramped bundle line")
+    actual = {(row["QuoteLineGroupId"], row["Product2Id"]): row for row in lines}
+    ids, seen_segments, ramp_ids = {}, set(), {}
+    for keys in plan.bundle_segments[:segment_count]:
+        for key in keys:
+            expected = plan.lines[key]
+            bounds = (expected["StartDate"], expected["EndDate"])
+            row = actual.get((group_dates.get(bounds), expected["Product2Id"]))
+            if not row or (row["StartDate"], row["EndDate"]) != bounds:
+                raise WriteRejected(f"RCA bundle line {key} is missing or in the wrong segment")
+            product = expected["Product2Id"]
+            ramp, segment = row.get("RampIdentifier"), row.get("SegmentIdentifier")
+            if not ramp or not segment or segment in seen_segments or ramp_ids.setdefault(product, ramp) != ramp:
+                raise WriteRejected(f"Native ramp identity differs across the schedule for {key}")
+            seen_segments.add(segment)
+            if verify_values:
+                wanted = {**expected, "Legacy_Quote_Line__c": expected.get("Legacy_Quote_Line__c")}
+                if diff := _differences(wanted, row, {"Quote.Legacy_Quote__c"}):
+                    raise WriteRejected(f"Bundle line {key} readback differs in {', '.join(diff)}")
+            ids[key] = row["Id"]
+    if len(set(ramp_ids.values())) != len(ramp_ids) or len(set(ids.values())) != count:
+        raise WriteRejected("RCA saved duplicate bundle ramp or line identities")
+    expected_links = {}
+    for key in ids.keys() & plan.relationships.keys():
+        link = _relationship(key, plan.relationships[key], ids)
+        expected_links[link["AssociatedQuoteLineId"]] = link
+    in_scope = soql_in(ids.values())
+    links = _scoped(sf, "QuoteLineRelationship", next(iter(expected_links.values())),
+                    f"MainQuoteLineId IN {in_scope} OR AssociatedQuoteLineId IN {in_scope}")
+    if len(links) != len(expected_links) or {row["AssociatedQuoteLineId"] for row in links} != set(expected_links) or any(
+            _differences(expected_links[row["AssociatedQuoteLineId"]], row) for row in links):
+        raise WriteRejected("Ramped bundle relationships differ from the segment-local option paths")
+    return ids
+
+
+def _load_ramped_bundle(journal, quote_id: str, plan: QuotePlan) -> dict[str, str]:
+    schedule, = _create(journal, "QuoteLineGroup", [{"QuoteId": quote_id, "Name": "Bundle ramp schedule",
+                                                    "Type": "RampScheduleGroup"}])
+    first = plan.bundle_segments[0]
+    bounds = plan.groups[plan.line_groups[first[0]]]
+    group, = _create(journal, "QuoteLineGroup", [{"QuoteId": quote_id, "Name": bounds["Name"], "ParentQuoteLineGroupId": schedule}])
+    ids = dict(zip(first, _create(journal, "QuoteLineItem", [
+        {"QuoteId": quote_id, "QuoteLineGroupId": group,
+         **{field: value for field, value in plan.lines[key].items()
+            if field not in {"Quote.Legacy_Quote__c", "Legacy_Quote_Line__c"}}}
+        for key in first]), strict=True))
+    _create(journal, "QuoteLineRelationship", [_relationship(key, plan.relationships[key], ids)
+                                               for key in first if key in plan.relationships])
+    journal.native("start bundle ramp", lambda: rca.start_group_ramp(journal.sf, quote_id, group,
+                                                                     bounds["StartDate"], bounds["EndDate"]))
+    ids = _match_ramped_bundle(journal.sf, quote_id, plan, 1)
+    for index, keys in enumerate(plan.bundle_segments[1:], start=2):
+        journal.native("clone bundle ramp segment", lambda: rca.clone_group_segment(journal.sf, quote_id, group))
+        ids = _match_ramped_bundle(journal.sf, quote_id, plan, index)
+        row, = _scoped(journal.sf, "QuoteLineItem", ["QuoteLineGroupId"], f"Id IN {soql_in([ids[keys[0]]])}")
+        group = row["QuoteLineGroupId"]
+        _patch(journal, "QuoteLineGroup", [{"Id": group, "Name": plan.groups[plan.line_groups[keys[0]]]["Name"]}])
+    fields_to_skip = {"Quote.Legacy_Quote__c", "Product2Id", "PricebookEntryId"}
+    _patch(journal, "QuoteLineItem", [{"Id": target, **{field: value for field, value in plan.lines[key].items()
+                                                      if field not in fields_to_skip}}
+                                     for key, target in ids.items()])
+    return _match_ramped_bundle(journal.sf, quote_id, plan, len(plan.bundle_segments), verify_values=True)
+
+
 def _find_quote(sf, source_id: str) -> dict | None:
     rows = _scoped(sf, "Quote", ["IsMigrated__c", "Migration_Job__c"],
                    f"Legacy_Quote__c IN {soql_in([source_id])}")
@@ -380,6 +473,9 @@ def load_plan(bulk: BulkClient, plan: QuotePlan, job: dict, query_jobs: list[str
     journal = WriteJournal(sf, job["Id"], query_jobs, job.get("Bulk_Job_Ids__c"))
     saved_snapshot = job.get("Mapping_Snapshot__c")
     snapshot = plan.snapshot()
+    if plan.bundle_segments and len(plan.snapshot(dict.fromkeys(plan.lines, "0" * 18))) > status.MAX_SNAPSHOT:
+        return LoadOutcome(False, error_code=codes.QUOTE_DATA_NOT_RECONCILABLE,
+                           errors=["Bundle ramp lineage exceeds migration tracking capacity"])
     owned = False
     completed = False
     try:
@@ -405,11 +501,15 @@ def load_plan(bulk: BulkClient, plan: QuotePlan, job: dict, query_jobs: list[str
             outcome.errors.append("Target changed while settling a previous operation. Recheck before continuing.")
             return outcome
         if current and completed:
+            if plan.bundle_segments:
+                matched = _match_ramped_bundle(sf, current["Id"], plan, len(plan.bundle_segments), verify_values=True)
+                snapshot = plan.snapshot(matched)
             if saved_snapshot != snapshot:
                 outcome.error_code = codes.ALREADY_MIGRATED
                 outcome.errors.append("Completed quote has a different baseline")
                 return outcome
-            verify_plan(sf, current["Id"], plan)
+            if not plan.bundle_segments:
+                verify_plan(sf, current["Id"], plan)
             return LoadOutcome(True, current["Id"], len(plan.lines))
         if current:
             if not journal.recorded or not saved_snapshot:
@@ -429,6 +529,12 @@ def load_plan(bulk: BulkClient, plan: QuotePlan, job: dict, query_jobs: list[str
         qid = journal.bulk(bulk, "Quote", "upsert", [first_header], "Legacy_Quote__c", "Legacy_Quote__c")[source_id]
         outcome.rca_quote_id = qid
         owned = True
+        if plan.bundle_segments:
+            matched = _load_ramped_bundle(journal, qid, plan)
+            _restore_header(journal, qid, plan.header)
+            status.update_jobs(sf, [{"Id": job["Id"], "Mapping_Snapshot__c": plan.snapshot(matched)}])
+            journal.bulk(bulk, "Quote", "update", [{"Id": qid, "IsMigrated__c": "true"}], "Id")
+            return LoadOutcome(True, qid, len(plan.lines))
         cloned_groups = {gid for ramp in plan.ramps for gid in ramp.group_ids[1:]}
         selected_groups = [gid for gid in plan.groups if gid not in cloned_groups]
         group_ramps = [ramp for ramp in plan.ramps if ramp.group_ids]
