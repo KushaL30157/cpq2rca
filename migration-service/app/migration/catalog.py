@@ -21,8 +21,6 @@ class Catalog:
     currency_scales: dict[str, int] = field(default_factory=dict)
     ambiguous_pbe: set[tuple[str, str, str, str | None]] = field(default_factory=set)
     ramp_eligible: dict[str, bool] = field(default_factory=dict)
-    selling_model_policies: dict[tuple[str, str], str] = field(default_factory=dict)
-    proration_policies: dict[str, dict] = field(default_factory=dict)
 
     @classmethod
     def from_rows(cls, std_pricebook_id: str, products: list[dict], psmos: list[dict],
@@ -42,8 +40,6 @@ class Catalog:
                 text(o.get("ProductSellingModel.PricingTerm")),
                 text(o.get("ProductSellingModel.PricingTermUnit")),
             )
-            if policy_id := text(o.get("ProrationPolicyId")):
-                c.selling_model_policies[o["Product2Id"], o["ProductSellingModelId"]] = policy_id
         for e in pbes:
             if boolean(e.get("IsActive", "true")):
                 key = (e["Product2Id"], e["Pricebook2Id"], e["CurrencyIsoCode"], text(e.get("ProductSellingModelId")))

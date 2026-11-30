@@ -1,7 +1,6 @@
 """Service settings, read from environment variables or migration-service/.env."""
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
 
 from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -41,7 +40,6 @@ class Settings(BaseSettings):
     phase19_fixture_quote_ids: set[str] = Field(default_factory=set)
     phase19_unconfigured_product_ids: set[str] = Field(default_factory=set)
     phase19_attribute_mappings: dict[str, dict[str, QuoteAttributeMapping]] = Field(default_factory=dict)
-    phase21_proration_rules: dict[str, Literal["whole-months", "anniversary-days"]] = Field(default_factory=dict)
 
     # Reprice after each batch (Phase 15): Place Sales Transaction, Force pricing, configuration skipped (D-77/D-78)
     reprice_enabled: bool = True

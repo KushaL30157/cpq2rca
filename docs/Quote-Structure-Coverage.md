@@ -27,8 +27,8 @@ Shape keys have the form `Type|ordered|Status|features`, for example `Quote|fals
 | A1 | One-time + 12-month subscription, line discount | Q-00564 | ✅ | `standalone` |
 | A2 | One subscription, 24 or 36 months (whole years) | Q-00565 | ✅ | `long-term` |
 | A3 | Amendment, Renewal, Re-Quote; ordered or not | Q-00569 to Q-00575 | ✅ | Type and ordered flag are kept in tracking only |
-| A4 | Non-whole-year term (for example 18 or 30 months) | — | 🟡 | [Phase 21](phases/Phase-21-Partial-Subscription-Terms.md). Opt-in per pricing and billing combination. |
-| A5 | Term in non-whole months, or a prorated partial period | — | 🟡 | [Phase 21](phases/Phase-21-Partial-Subscription-Terms.md). Requires exact dates and a matching proration rule. |
+| A4 | Non-whole-year term (for example 18 or 30 months) | — | ⛔ | `QUOTE_DATA_NOT_RECONCILABLE`: only whole-year annual normalisation |
+| A5 | Term in non-whole months, or a prorated partial period | — | ⛔ | `QUOTE_DATA_NOT_RECONCILABLE` |
 | A6 | Optional line (`SBQQ__Optional__c`) | — | ⛔ | `STRUCTURE_NOT_SUPPORTED` |
 | A7 | Percent-of-total pricing (support, warranty) | — | ⛔ | `STRUCTURE_NOT_SUPPORTED` |
 | A8 | Billing frequency other than Monthly, Quarterly, Semiannual or Annual (for example Invoice Plan) | — | ⛔ | `STRUCTURE_NOT_SUPPORTED` |
@@ -111,7 +111,7 @@ The order is a first estimate: most common in real CPQ data first, so the likely
 |---|---|---|
 | 1 | D2, D3 | Separate ramp beside a bundle or an attribute product. Q-00656 is the ready-made test quote |
 | 2 | B9, D4 | Product change inside a ramp, and nested bundle ramps |
-| 3 | A4, A5, B7 | Verify Phase 21 partial subscription terms. Plan non-annual MDQ segments separately. |
+| 3 | A4, B7 | Non-annual terms and segments (18 months, quarterly ramps) |
 | 4 | A6, C14, E2 | Optional lines, options and groups |
 | 5 | A13, A14 | Discount schedules and contracted prices. Seed test quotes first to see whether the reprice drifts |
 | 6 | A9 | Amendment deltas. This needs a scope decision: today the type and ordered flag are kept in tracking only (D-100) |

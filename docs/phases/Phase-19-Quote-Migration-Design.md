@@ -142,5 +142,3 @@ RCA persisted `SubscriptionTerm = 24` on both annual segment records. The plan n
 Attempt 5 in console batch `a1MdN000007tXfFUAU` migrated Q-00566 to RCA quote `0Q0dN000003NmrpSAC` and passed automatic repricing. Readback confirmed three persisted line items. Year 1 covers 1 January to 31 December 2027 and Year 2 covers 1 January to 31 December 2028. They share a native ramp identifier and have distinct segment identifiers. The one-time fee is standalone. The observed quantities, line totals, and subtotal match the probe figures above and the saved CPQ baseline.
 
 [Phase 20](Phase-20-Ramped-Bundle-Design.md) covers one CPQ bundle parent with annual ramped children and the corresponding RCA parent allocation across group ramp segments.
-
-[Phase 21](Phase-21-Partial-Subscription-Terms.md) extends standalone subscription handling to whole-month partial years and date-based partial months under explicitly verified RCA proration rules.
