@@ -212,6 +212,11 @@ def _load_phase19(bulk, extracted, checks, job_by_quote, finalize) -> None:
                 result.update(Error_Code__c=codes.LOAD_STATE_UNKNOWN, Error_Message__c="Migration job is unreadable")
             else:
                 status.set_stage(sf, [job_id], "Loading")
+                for line in check.lines:
+                    source = line.line
+                    if partial := check.partial_terms.get(source["Id"]):
+                        log.info("Phase 21 quote %s line %s CPQ multiplier=%s estimated RCA periods=%s",
+                                 qid, source["Id"], source.get("SBQQ__ProrateMultiplier__c"), partial.periods)
                 outcome = load_plan(bulk, plan, existing[job_id], extracted.query_jobs)
                 if outcome.ok:
                     result.update(Status__c="Succeeded", RCA_Quote__c=outcome.rca_quote_id,

@@ -2,7 +2,7 @@
 Collects ALL errors (spec rule 5: no silent skips). Basic version (D-50)."""
 import re
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 
 from app.core.config import Settings
@@ -15,6 +15,7 @@ from app.migration.values import add_months_minus_day, boolean, day, number, tex
 PRICEBOOK_ID = re.compile(r"^01s[0-9A-Za-z]{12}([0-9A-Za-z]{3})?$")   # D-8
 CPQ_ATTRIBUTE_FIELDS = {"Discount (%)": "SBQQ__Discount__c", "Discount (Amt)": "SBQQ__AdditionalDiscountAmount__c"}
 CPQ_BILLING_FREQUENCIES = {"Monthly": "Monthly", "Quarterly": "Quarterly", "Semiannual": "Semi-Annual", "Annual": "Annual"}
+PRICING_INTERVAL_MONTHS = {"months": 1, "quarterly": 3, "semi-annual": 6, "annual": 12}
 
 
 @dataclass
@@ -33,6 +34,15 @@ class ResolvedLine:
 
 
 @dataclass
+class PartialTerm:
+    start: date
+    end: date
+    months: int | None
+    unit_price: Decimal
+    periods: Decimal
+
+
+@dataclass
 class QuoteCheck:
     errors: list[QuoteError] = field(default_factory=list)
     pricebook_id: str | None = None
@@ -45,6 +55,7 @@ class QuoteCheck:
     ramps: list[Ramp] = field(default_factory=list)
     unit_prices: dict[str, Decimal] = field(default_factory=dict)
     bundle_periods: list[BundlePeriod] = field(default_factory=list)
+    partial_terms: dict[str, PartialTerm] = field(default_factory=dict)
 
     @property
     def ok(self) -> bool:
@@ -275,6 +286,7 @@ def validate_phase19(quote: dict, lines: list[dict], extracted: ExtractedChunk, 
     check.baseline = PriceBaseline(currency, catalog.currency_scales[currency], subtotal, totals)
 
     products: dict[str, tuple[str, str | None, str | None]] = {}
+    standalone = not features.intersection({"group", "bundle", "ramp", "bundle-ramp", "attribute"})
     for line in lines:
         lid, pid = line["Id"], line.get("SBQQ__Product__c")
         product, problem = _match_product(pid, line.get("SBQQ__Product__r.Name") or pid, by_source_product, catalog)
@@ -284,6 +296,9 @@ def validate_phase19(quote: dict, lines: list[dict], extracted: ExtractedChunk, 
         group = check.groups.get(line.get("SBQQ__Group__c"), {})
         term = _term(quote, line, group)
         expected_kind = _source_selling_model(line, term)
+        source_type = text(line.get("SBQQ__SubscriptionType__c") or line.get("SBQQ__Product__r.SBQQ__SubscriptionType__c"))
+        if standalone and source_type == "Renewable":
+            expected_kind = "TermDefined"
         model, kind = None, None
         options = catalog.psmo_by_product.get(product, [])
         if options:
@@ -297,6 +312,17 @@ def validate_phase19(quote: dict, lines: list[dict], extracted: ExtractedChunk, 
             error(codes.PBE_NOT_FOUND, f"{expected_kind} lines require a selling model", lid)
             continue
         if kind == "TermDefined":
+            if standalone:
+                try:
+                    partial = _partial_term(quote, line, term, product, model, catalog, settings, check.baseline,
+                                            caps.field("QuoteLineItem", "UnitPrice").get("scale"))
+                except ValueError as exc:
+                    error(codes.QUOTE_DATA_NOT_RECONCILABLE, str(exc), lid)
+                    continue
+                if partial:
+                    check.partial_terms[lid] = partial
+                    products[lid] = (product, model, kind)
+                    continue
             if not term or term <= 0 or term != int(term):
                 error(codes.QUOTE_DATA_NOT_RECONCILABLE, "A fixed term requires a positive whole number of months", lid)
             elif term > 12 and not bundle_ramp:
@@ -503,17 +529,81 @@ def _term(quote: dict, line: dict, group: dict) -> Decimal | None:
                 or group.get("SBQQ__StartDate__c") or quote.get("SBQQ__StartDate__c"))
     end = day(line.get("SBQQ__EffectiveEndDate__c") or line.get("SBQQ__EndDate__c")
               or group.get("SBQQ__EndDate__c") or quote.get("SBQQ__EndDate__c"))
-    if start and end:
-        months = (end.year - start.year) * 12 + end.month - start.month
-        for term in (months, months + 1):
-            if term > 0 and add_months_minus_day(start, term) == end:
-                return Decimal(term)
+    if start and end and (months := _whole_months(start, end)) is not None:
+        return Decimal(months)
     for record, key in ((line, "SBQQ__EffectiveSubscriptionTerm__c"), (line, "SBQQ__SubscriptionTerm__c"),
                         (group, "SBQQ__SubscriptionTerm__c"), (quote, "SBQQ__SubscriptionTerm__c")):
         term = number(record.get(key))
         if term is not None:
             return term
     return None
+
+
+def _whole_months(start: date, end: date) -> int | None:
+    months = (end.year - start.year) * 12 + end.month - start.month
+    return next((n for n in (months, months + 1) if n > 0 and add_months_minus_day(start, n) == end), None)
+
+
+def _anniversary_periods(start: date, end: date, interval: int) -> Decimal:
+    completed = ((end.year - start.year) * 12 + end.month - start.month) // interval
+    if completed and add_months_minus_day(start, completed * interval) > end:
+        completed -= 1
+    last_day = add_months_minus_day(start, completed * interval) if completed else start - timedelta(days=1)
+    next_end = add_months_minus_day(start, (completed + 1) * interval)
+    return Decimal(completed) + Decimal((end - last_day).days) / (next_end - last_day).days
+
+
+def _partial_term(quote, line, term, product, model, catalog, settings, baseline: PriceBaseline, unit_scale) -> PartialTerm | None:
+    start = day(line.get("SBQQ__EffectiveStartDate__c") or line.get("SBQQ__StartDate__c") or quote.get("SBQQ__StartDate__c"))
+    end = day(line.get("SBQQ__EffectiveEndDate__c") or line.get("SBQQ__EndDate__c") or quote.get("SBQQ__EndDate__c"))
+    if start and end and end < start:
+        raise ValueError("Subscription end date precedes its start date")
+
+    if end:
+        if not start:
+            raise ValueError("A dated subscription requires an effective start date")
+        months = _whole_months(start, end)
+    else:
+        if term is None or term <= 0:
+            return None  # The existing term validation reports a missing or invalid term.
+        if term != int(term):
+            raise ValueError("A5 fractional subscription term requires exact start and end dates")
+        months = int(term)
+
+    if months is not None and months % 12 == 0:
+        return None  # Keep the existing whole-year path.
+    if not start:
+        raise ValueError("A4 partial-year subscription requires an effective start date")
+    end = end or add_months_minus_day(start, months)
+    scenario = "A4" if months is not None else "A5"
+    if not settings.phase21_proration_rules:
+        raise ValueError(f"{scenario} requires a verified Phase 21 proration rule")
+
+    count, unit = catalog.selling_terms.get(model, (None, None))
+    base_months = PRICING_INTERVAL_MONTHS.get((unit or "").casefold())
+    count = number(count)
+    if base_months is None or count is None or count <= 0 or count != int(count):
+        raise ValueError(f"{scenario} requires a readable monthly, quarterly, semiannual, or annual pricing interval")
+    interval = base_months * int(count)
+    policy_id = catalog.selling_model_policies.get((product, model))
+    policy = catalog.proration_policies.get(policy_id, {})
+    if policy.get("ProrationPolicyType") != "StandardTimePeriods" or not boolean(policy.get("ArePartialPeriodsAllowed")):
+        raise ValueError(f"{scenario} requires a readable StandardTimePeriods policy allowing partial periods")
+    frequency = CPQ_BILLING_FREQUENCIES[text(line.get("SBQQ__BillingFrequency__c") or quote.get("SBQQ__BillingFrequency__c")) or "Annual"]
+    rule_key = f"{scenario}|{policy_id}|{interval}|{frequency}|Anniversary"
+    rule = settings.phase21_proration_rules.get(rule_key)
+    if rule is None or (rule == "whole-months" and months is None):
+        raise ValueError(f"No verified proration method for {rule_key}")
+    periods = Decimal(months) / interval if rule == "whole-months" else _anniversary_periods(start, end, interval)
+    if unit_scale is None:
+        raise ValueError(f"{scenario} requires readable RCA UnitPrice precision")
+    qty = number(line["SBQQ__Quantity__c"])
+    total = baseline.line_totals[line["Id"]]
+    unit_price = (total / (qty * periods)).quantize(Decimal(1).scaleb(-unit_scale), rounding=ROUND_HALF_UP)
+    quantum = Decimal(1).scaleb(-baseline.scale)
+    if (unit_price * qty * periods).quantize(quantum, rounding=ROUND_HALF_UP) != total.quantize(quantum, rounding=ROUND_HALF_UP):
+        raise ValueError(f"{scenario} unit-price precision cannot preserve the CPQ line total")
+    return PartialTerm(start, end, months, unit_price, periods)
 
 
 def _source_selling_model(line: dict, term: Decimal | None) -> str:

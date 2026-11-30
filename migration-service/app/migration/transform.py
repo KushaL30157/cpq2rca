@@ -131,7 +131,11 @@ def transform_phase19(quote: dict, check: QuoteCheck, job_id: str) -> QuotePlan:
             frequency = text(line.get("SBQQ__BillingFrequency__c") or quote.get("SBQQ__BillingFrequency__c"))
             if frequency:
                 row["BillingFrequency"] = CPQ_BILLING_FREQUENCIES[frequency]
-        if resolved.selling_model_type == "TermDefined":
+        if partial := check.partial_terms.get(lid):
+            row.update(StartDate=partial.start.isoformat(), EndDate=partial.end.isoformat(),
+                       SubscriptionTerm=str(partial.months) if partial.months is not None else None,
+                       UnitPrice=fmt(partial.unit_price))
+        elif resolved.selling_model_type == "TermDefined":
             term = int(_term(quote, line, group))
             end = day(line.get("SBQQ__EffectiveEndDate__c") or line.get("SBQQ__EndDate__c")
                       or group.get("SBQQ__EndDate__c") or quote.get("SBQQ__EndDate__c"))
