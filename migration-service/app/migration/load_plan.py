@@ -151,6 +151,8 @@ def target_access_errors(plan: QuotePlan, caps: CapabilityCache) -> list[str]:
         # Only fields that we patch on generated lines need update permission.
         generated = line_fields - {"Product2Id", "PricebookEntryId", "QuoteLineGroupId"}
         specs.append(("QuoteLineItem", generated - {"StartDate", "EndDate", "SubscriptionTerm"}, "updateable"))
+    if any(ramp.group_ids for ramp in plan.ramps):
+        specs.append(("QuoteLineGroup", {"Type", "ParentQuoteLineGroupId"}, "createable"))
     errors = [f"{obj}.{key} ({operation})" for obj, fields, operation in specs
               for key in _catalog_safe_fields(caps, obj, fields, operation)]
     if not caps.readable("QuoteLineItem", ["QuoteLineGroupId"]):
@@ -269,9 +271,25 @@ def verify_plan(sf, quote_id: str, plan: QuotePlan) -> None:
             raise WriteRejected(f"Line {lid} has an unexpected group")
     if plan.groups:
         fields = set().union(*(row.keys() for row in plan.groups.values()))
+        group_ramps = [ramp for ramp in plan.ramps if ramp.group_ids]
+        if group_ramps:
+            fields.update(("Type", "ParentQuoteLineGroupId"))
         groups = {row["Id"]: row for row in _scoped(sf, "QuoteLineGroup", fields, where)}
-        if len(groups) != len(plan.groups) or set(group_ids) != set(plan.groups) or set(group_ids.values()) != set(groups):
+        if set(group_ids) != set(plan.groups) or len(set(group_ids.values())) != len(plan.groups) or not set(group_ids.values()) <= set(groups):
             raise WriteRejected("Saved group identities differ from the plan")
+        parents = set()
+        for ramp in group_ramps:
+            members = {groups[group_ids[gid]].get("ParentQuoteLineGroupId") for gid in ramp.group_ids}
+            if len(members) != 1:
+                raise WriteRejected("Ramp segments do not share their own schedule parent")
+            parent = members.pop()
+            if (not parent or parent in parents
+                    or groups.get(parent, {}).get("Type") != "RampScheduleGroup"
+                    or groups[parent].get("ParentQuoteLineGroupId")):
+                raise WriteRejected("RCA did not preserve independent ramp schedule parents")
+            parents.add(parent)
+        if set(groups) != set(group_ids.values()) | parents:
+            raise WriteRejected("RCA saved unexpected groups or ramp schedules")
         for gid, expected in plan.groups.items():
             if differences := _differences(expected, groups[group_ids[gid]]):
                 raise WriteRejected(f"Group {gid} readback differs in {', '.join(differences)}")
@@ -397,8 +415,16 @@ def load_plan(bulk: BulkClient, plan: QuotePlan, job: dict, query_jobs: list[str
         owned = True
         cloned_groups = {gid for ramp in plan.ramps for gid in ramp.group_ids[1:]}
         selected_groups = [gid for gid in plan.groups if gid not in cloned_groups]
+        group_ramps = [ramp for ramp in plan.ramps if ramp.group_ids]
+        parent_ids = _create(journal, "QuoteLineGroup", [
+            {"QuoteId": qid, "Name": f"Ramp schedule {i}", "Type": "RampScheduleGroup"}
+            for i in range(1, len(group_ramps) + 1)
+        ])
+        parent_by_group = {ramp.group_ids[0]: parent for ramp, parent in zip(group_ramps, parent_ids, strict=True)}
         group_ids = dict(zip(selected_groups, _create(journal, "QuoteLineGroup",
-                          [{"QuoteId": qid, **plan.groups[gid]} for gid in selected_groups]), strict=True))
+                          [{"QuoteId": qid, **plan.groups[gid],
+                            **({"ParentQuoteLineGroupId": parent_by_group[gid]} if gid in parent_by_group else {})}
+                           for gid in selected_groups]), strict=True))
         generated_lines = {lid for ramp in plan.ramps for lid in ramp.line_ids[1:]}
         anchors = {ramp.line_ids[0]: ramp for ramp in plan.ramps if not ramp.group_ids}
         line_rows = []

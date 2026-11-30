@@ -1,12 +1,14 @@
 // Prepare a tagged test batch for the local worker verification script. No remote dispatch.
 System.assert(UserInfo.getOrganizationId().startsWith('00DdN000012SXAg'), 'Run only in cpq2rca');
 List<SBQQ__Quote__c> quotes = [
-    SELECT Id FROM SBQQ__Quote__c WHERE SBQQ__Account__r.Name = 'MIGTEST Phase 19'
+    SELECT Id, SBQQ__BillingName__c FROM SBQQ__Quote__c WHERE SBQQ__Account__r.Name = 'MIGTEST Phase 19'
     AND SBQQ__BillingName__c LIKE 'MIGTEST Phase 19 %' AND SBQQ__Uncalculated__c = false
 ];
 System.assert(!quotes.isEmpty(), 'No calculated Phase 19 fixtures');
 Set<String> keys = new Set<String>();
-for (SBQQ__Quote__c q : quotes) { keys.add(String.valueOf(q.Id)); }
+for (SBQQ__Quote__c q : quotes) {
+    if (!q.SBQQ__BillingName__c.substring('MIGTEST Phase 19 '.length()).contains(' ')) { keys.add(String.valueOf(q.Id)); }
+}
 Map<String, Migration_Job__c> existing = new Map<String, Migration_Job__c>();
 for (Migration_Job__c job : [
     SELECT Id, Idempotency_Key__c, Status__c, Attempt__c, Error_Code__c

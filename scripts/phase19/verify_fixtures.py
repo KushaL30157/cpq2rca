@@ -21,15 +21,20 @@ def main():
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--batch-id", help="Explicitly run one tagged fixture batch prepared by the admin")
+    parser.add_argument("--tag", default="MIGTEST Phase 19", help="Exact fixture cohort prefix")
     args = parser.parse_args()
+    if not re.fullmatch(r"MIGTEST Phase 19(?: [A-Za-z0-9]+)?", args.tag):
+        parser.error("Use a Phase 19 fixture tag")
     settings = Settings(phase19_enabled=True)
     bulk = BulkClient()
     sf = bulk.sf
     if sf.auth.token().org_id[:15] != "00DdN000012SXAg":
         parser.error("Fixtures are restricted to cpq2rca")
-    rows = rest.query(sf, "SELECT Id, SBQQ__BillingName__c FROM SBQQ__Quote__c "
+    rows = rest.query(sf, "SELECT Id, Name, SBQQ__BillingName__c FROM SBQQ__Quote__c "
                          "WHERE SBQQ__Account__r.Name = 'MIGTEST Phase 19' "
-                         "AND SBQQ__BillingName__c LIKE 'MIGTEST Phase 19 %'")
+                         f"AND SBQQ__BillingName__c LIKE '{args.tag} %'")
+    if args.tag == "MIGTEST Phase 19":
+        rows = [row for row in rows if " " not in row["SBQQ__BillingName__c"][len(args.tag) + 1:]]
     labels = {row["Id"]: row["SBQQ__BillingName__c"] for row in rows}
     if not labels:
         parser.error("No tagged Phase 19 CPQ fixtures found")
@@ -55,7 +60,7 @@ def main():
         if check.ok:
             access = target_access_errors(transform_phase19(source, check, "PREVIEW"), caps)
             errors = ", ".join(access)
-        print(f"{labels[qid]} | {check.shape} | {errors or 'Preflight passed'}")
+        print(f"{labels[qid]} | {source['Name']} | {check.shape} | {errors or 'Preflight passed'}")
     if args.batch_id:
         request = MigrationRequest(batchId=args.batch_id, orgId="00DdN000012SXAgUAO", requestedBy="fixture",
                                    jobs=[{"jobId": row["Id"], "cpqQuoteId": row["CPQ_Quote__c"],

@@ -108,3 +108,20 @@ The admin created and verified **13** separately tagged CPQ quotes in `cpq2rca`.
 | Two annual MDQ segments and a one-time fee | Source data was readable. The native ramp call returned no successful context. The worker deleted the partial quote and confirmed its absence. The existing fixture product has `CanRamp = false`. A new preflight check now holds this series before loading. |
 
 The follow-up integration preflight held MDQ with `STRUCTURE_NOT_SUPPORTED` and confirmed that the nine migrated fixtures have existing RCA quotes. The tagged source and successful RCA fixtures are available for review. The console dispatch and its Named Credential were outside this direct worker pilot. The released configuration remains default-off, with no shapes enabled by default.
+
+### Fresh console cohort, 30 November 2026
+
+The local branch `codex/phase19-quote-migration` contains the initial implementation in `3ec599c`. There are 13 fresh calculated CPQ quotes tagged `MIGTEST Phase 19 C1130`. Both CPQ cohorts and the earlier successful RCA records were retained. The new cohort has no submitted migration batch. The operator will submit the selected fixtures through the console.
+
+| CPQ quote | Saved pre-tax subtotal | Structure to verify after migration |
+|---|---:|---|
+| Q-00566 (`a0zdN000000dL4dQAE`) | 1,000.00 USD | Two annual MDQ segments and a standalone one-time fee |
+| Q-00576 (`a0zdN000000dL6DQAU`) | 1,200.00 USD | Three bundle lines with two nested parent-child links and a saved 10% controller attribute |
+| Q-00567 (`a0zdN000000dL4eQAE`) | 1,000.00 USD | Four segment lines across two independent group schedules |
+| Q-00568 (`a0zdN000000dL4fQAE`) | 90.00 USD | Group membership with date and discount overrides |
+| Q-00564 and Q-00565 | 950.00 USD and 200.00 USD | Discounted baseline and unsegmented 24-month term, respectively |
+| Q-00569 through Q-00575 | 500.00 USD each | Ordered Quote and both order states for Amendment, Renewal, and Re-Quote |
+
+The existing integration user received the scoped `Phase19_Console_CPQ_Read` permission set. The C1130 test catalog uses a dedicated RCA product with `CanRamp = true`, two bundle component links, and a Percent attribute definition for the controller discount. Org settings already enable line ramps, group ramps, and multiple group schedules. The Python loader now writes a separate parent per group schedule and verifies segment membership. Native saves, RCA structure, and post-reprice totals for these new quotes still require console evidence.
+
+All 13 quotes passed the integration user's extraction, validation, and target-access preview. The bundle preview used the controller's `SBQQ__Discount__c` to RCA Percent attribute crosswalk. The follow-up offline run passed 38 tests with three live tests excluded. The console endpoint was backed up. Automatic approval review rejected the public tunnel, so the console endpoint was left as found. Manual dispatch awaits an approved route to the isolated service.

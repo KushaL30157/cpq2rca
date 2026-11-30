@@ -9,6 +9,9 @@ List<SBQQ__Quote__c> quotes = [
             FROM SBQQ__LineItems__r)
     FROM SBQQ__Quote__c WHERE SBQQ__Account__r.Name = :tag AND SBQQ__BillingName__c LIKE :pattern
 ];
+for (Integer i = quotes.size() - 1; i >= 0; i--) {
+    if (quotes[i].SBQQ__BillingName__c.substring(tag.length() + 1).contains(' ')) { quotes.remove(i); }
+}
 System.assert(quotes.size() >= 12, 'Run the dedicated Phase 19 seed first');
 Map<String, String> types = new Map<String, String>{ 'AMENDMENT' => 'Amendment', 'RENEWAL' => 'Renewal', 'REQUOTE' => 'Re-Quote' };
 Boolean discountAttribute = [SELECT COUNT() FROM SBQQ__ConfigurationAttribute__c

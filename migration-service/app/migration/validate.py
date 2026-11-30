@@ -399,8 +399,6 @@ def validate_phase19(quote: dict, lines: list[dict], extracted: ExtractedChunk, 
                   rows[0]["Id"])
         else:
             check.ramps.append(ramp)
-    if sum(bool(ramp.group_ids) for ramp in check.ramps) > 1:
-        error(codes.STRUCTURE_NOT_SUPPORTED, "Multiple group schedules have no verified native schedule creation path")
     claimed_groups = [group for ramp in check.ramps for group in ramp.group_ids]
     if len(set(claimed_groups)) != len(claimed_groups):
         error(codes.STRUCTURE_NOT_SUPPORTED, "Overlapping group ramp series require a shared schedule mapping")

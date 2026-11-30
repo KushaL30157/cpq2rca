@@ -37,6 +37,7 @@ class Settings(BaseSettings):
 
     phase19_enabled: bool = False
     phase19_verified_shapes: set[str] = Field(default_factory=set)
+    phase19_fixture_quote_ids: set[str] = Field(default_factory=set)
     phase19_unconfigured_product_ids: set[str] = Field(default_factory=set)
     phase19_attribute_mappings: dict[str, dict[str, QuoteAttributeMapping]] = Field(default_factory=dict)
 
