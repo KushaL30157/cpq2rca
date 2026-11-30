@@ -6,6 +6,7 @@
 | Target | `cpq2rca` only, Salesforce API v68.0 |
 | Decisions | D-100–D-103 in the [decision log](../DECISIONS.md) |
 | Background | [Phase 18 research](Phase-18-Complex-Quote-Research.md) and [Phase 19 field inventory](Phase-19-Field-Inventory.md) |
+| Coverage | [Quote structure coverage](../Quote-Structure-Coverage.md): supported, held, and uncovered structures |
 
 ## 1. Decisions and tasks
 

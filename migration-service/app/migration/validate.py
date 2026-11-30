@@ -267,7 +267,8 @@ def validate_phase19(quote: dict, lines: list[dict], extracted: ExtractedChunk, 
                 if value.get("active")}
     if not source_status or (statuses and source_status not in statuses):
         error(codes.STRUCTURE_NOT_SUPPORTED, "CPQ quote status has no active RCA equivalent")
-    if check.shape not in settings.phase19_verified_shapes:
+    # "*" enables every shape; the structural holds above still apply.
+    if "*" not in settings.phase19_verified_shapes and check.shape not in settings.phase19_verified_shapes:
         error(codes.STRUCTURE_NOT_SUPPORTED, f"Fixture verification is required for {check.shape}")
     if check.errors:
         return check

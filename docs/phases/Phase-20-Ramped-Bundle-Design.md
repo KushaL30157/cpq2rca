@@ -6,6 +6,7 @@
 | Target org | `cpq2rca` (`00DdN000012SXAgUAO`) |
 | Release | Implementation and rehearsals complete. Operator console acceptance pending. |
 | Decisions | [D-104 and D-105](../DECISIONS.md) |
+| Coverage | [Quote structure coverage](../Quote-Structure-Coverage.md): supported, held, and uncovered structures |
 
 ## Native structure and field mapping
 

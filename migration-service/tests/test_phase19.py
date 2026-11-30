@@ -57,6 +57,14 @@ def test_lifecycle_type_and_ordered_flag_are_provenance_with_existing_prices():
     assert reconcile.saved_baseline(plan.snapshot()) == plan.baseline
 
 
+def test_wildcard_enables_every_shape():
+    q, lines, x = source()
+    q.update(SBQQ__Type__c="Amendment", SBQQ__Ordered__c="true")
+    assert not validate_phase19(q, lines, x, Settings()).ok
+    check = validate_phase19(q, lines, x, Settings(phase19_verified_shapes={"*"}))
+    assert check.ok, check.error_message()
+
+
 def test_group_hold_precedes_target_write_when_membership_is_unreadable():
     q, lines, x = source(caps=Capabilities({"SBQQ__QuoteLineGroup__c", "SBQQ__QuoteLine__c.SBQQ__Group__c"}))
     q["SBQQ__LineItemsGrouped__c"] = "true"
