@@ -14,6 +14,8 @@ import httpx
 from app.sf.auth import SalesforceClient
 
 PLACE_PATH = "connect/rev/sales-transaction/actions/place"
+CLONE_PATH = "connect/rev/sales-transaction/actions/clone"
+RAMP_PATH = "connect/revenue-management/sales-transaction-contexts"
 TRACKER_PREFIX = "16P"                     # AsyncOperationTracker key prefix in this org
 _TRACKER_URL = re.compile(r"/sobjects/AsyncOperationTracker/([a-zA-Z0-9]{15}(?:[a-zA-Z0-9]{3})?)")
 _TRACKER_ID = re.compile(rf"^{TRACKER_PREFIX}[a-zA-Z0-9]{{12}}(?:[a-zA-Z0-9]{{3}})?$")
@@ -105,3 +107,83 @@ def place_sales_transaction(sf: SalesforceClient, quote_id: str, pricing_pref: s
         result = PlaceResult(False, [f"{type(e).__name__}: {e}"])
     result.ms = round((time.perf_counter() - start) * 1000)
     return result
+
+
+def _context_action(sf: SalesforceClient, method: str, resource: str, action: str, **kwargs) -> str:
+    response = sf.request(method, f"{RAMP_PATH}/{resource}/actions/{action}", **kwargs)
+    if 400 <= response.status_code < 500:
+        raise ValueError(f"{action} rejected with HTTP {response.status_code}")
+    response.raise_for_status()
+    body = response.json()
+    if not body.get("success") or not body.get("transactionContextId"):
+        errors = _native_errors(body)
+        raise ValueError(f"{action}: {', '.join(errors) or 'No successful transaction context returned'}")
+    return body["transactionContextId"]
+
+
+def _native_errors(body: dict) -> list[str]:
+    return [str(row.get("message") or row.get("errorMessage") or row.get("errorCode") or "Unknown error")[:300]
+            for row in body.get("errors") or [] if isinstance(row, dict)]
+
+
+def _structured_place(sf: SalesforceClient, body: dict) -> PlaceResult:
+    response = sf.request("POST", PLACE_PATH, json=body)
+    result = response.json()
+    if 200 <= response.status_code < 300 and (not isinstance(result, dict) or "isSuccess" not in result):
+        raise RuntimeError("Place did not acknowledge the structured write")
+    return parse_response(response.status_code, result)
+
+
+def create_line_ramp(sf: SalesforceClient, quote_id: str, line_id: str, term: int) -> str:
+    return _context_action(sf, "POST", line_id, "ramp-deal-create", json={
+        "transactionId": quote_id, "transactionLineId": line_id, "subscriptionTerm": term,
+        "subscriptionTermUnit": "MONTHS", "segmentType": "YEARLY",
+    })
+
+
+def view_line_ramp(sf: SalesforceClient, quote_id: str, line_id: str) -> str:
+    return _context_action(sf, "GET", line_id, "ramp-deal-view",
+                           params={"transactionId": quote_id, "transactionLineId": line_id})
+
+
+def update_line_ramp(sf: SalesforceClient, context_id: str, quote_id: str,
+                     quantities: dict[str, str]) -> str:
+    return _context_action(sf, "POST", context_id, "ramp-deal-update", json={
+        "addedNodes": [], "deletedNodes": [],
+        "updatedNodes": [{"contextNodePath": [context_id, quote_id, line_id], "contextNode": {"Quantity": float(qty)}}
+                         for line_id, qty in quantities.items()],
+    })
+
+
+def save_ramp_context(sf: SalesforceClient, quote_id: str, context_id: str) -> PlaceResult:
+    body = place_body(quote_id, pricing_pref="Skip")
+    body["contextDetails"] = {"contextId": context_id, "scope": "Session"}
+    return _structured_place(sf, body)
+
+
+def start_group_ramp(sf: SalesforceClient, quote_id: str, group_id: str, start: str, end: str) -> PlaceResult:
+    body = place_body(quote_id, pricing_pref="Skip")
+    body["groupRampAction"] = "EditGroup"
+    body["graph"]["records"].append({"referenceId": "refGroup", "record": {
+        "attributes": {"type": "QuoteLineGroup", "method": "PATCH", "id": group_id},
+        "IsRamped": True, "SegmentType": "Yearly", "StartDate": start, "EndDate": end,
+    }})
+    return _structured_place(sf, body)
+
+
+def clone_group_segment(sf: SalesforceClient, quote_id: str, group_id: str) -> PlaceResult:
+    response = sf.request("POST", CLONE_PATH, json={
+        "salesTransactionId": quote_id, "recordIds": [group_id], "options": {"lineScope": "AllLines"},
+    })
+    body = response.json()
+    if response.status_code >= 400:
+        return parse_response(response.status_code, body)
+    if not isinstance(body, dict) or "success" not in body:
+        raise RuntimeError("Clone did not acknowledge the structured write")
+    errors = _native_errors(body)
+    if body["success"] is not True or errors:
+        return PlaceResult(False, errors or ["Clone reported failure"], http_status=response.status_code)
+    tracker_id = find_tracker(body)
+    if body.get("requestId") and not tracker_id:
+        raise RuntimeError("Clone returned an unrecognized async request identifier")
+    return PlaceResult(True, http_status=response.status_code, tracker_id=tracker_id)

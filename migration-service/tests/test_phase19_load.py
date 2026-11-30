@@ -1,0 +1,107 @@
+from copy import deepcopy
+from decimal import Decimal
+
+from app.migration import codes, load_plan
+from app.migration.quote_plan import PriceBaseline, QuotePlan
+from app.sf.bulk import IngestResult
+
+
+def plan():
+    return QuotePlan(
+        {"Legacy_Quote__c": "source", "Name": "Fixture", "Status": "Draft",
+         "Migration_Job__c": "job", "IsMigrated__c": "false"},
+        {"line": {"Legacy_Quote_Line__c": "line", "Quote.Legacy_Quote__c": "source", "Quantity": "2"}},
+        PriceBaseline("USD", 2, Decimal(200), {"line": Decimal(200)}),
+        "Quote", False, "Quote|false|Draft|standalone",
+    )
+
+
+class Bulk:
+    def __init__(self):
+        self.sf = self
+        self.quote = None
+        self.pending = {}
+        self.calls = []
+        self.track = {"Id": "job"}
+        self.missing_line = False
+        self.fail_delete = False
+
+    def ingest(self, obj, operation, rows, external_id=None, on_started=None):
+        self.calls.append((obj, operation))
+        jid = f"bulk{len(self.calls)}"
+        on_started(jid)
+        self.pending[jid] = "JobComplete"
+        row = rows[0]
+        if (obj, operation) == ("Quote", "upsert"):
+            self.quote = {"Id": "target", **row}
+        if (obj, operation) == ("Quote", "delete"):
+            if self.fail_delete:
+                return IngestResult(jid, "JobComplete", failed=[row])
+            self.quote = None
+        if (obj, operation) == ("Quote", "update"):
+            self.quote.update(row)
+        if obj == "QuoteLineItem" and self.missing_line:
+            return IngestResult(jid, "JobComplete")
+        return IngestResult(jid, "JobComplete", successful=[{**row, "sf__Id": "target"}])
+
+    def ingest_state(self, jid):
+        return self.pending[jid]
+
+
+def setup(monkeypatch, bulk):
+    monkeypatch.setattr(load_plan.status, "update_jobs", lambda sf, updates: bulk.track.update(updates[0]))
+    monkeypatch.setattr(load_plan, "_find_quote", lambda sf, source: bulk.quote)
+    monkeypatch.setattr(load_plan, "verify_plan", lambda *args: None)
+    monkeypatch.setattr(load_plan, "_restore_header", lambda *args: None)
+
+
+def test_missing_bulk_line_result_compensates_and_can_retry(monkeypatch):
+    bulk = Bulk()
+    bulk.missing_line = True
+    setup(monkeypatch, bulk)
+    first = load_plan.load_plan(bulk, plan(), deepcopy(bulk.track), ["query"])
+    assert first.error_code == codes.SF_LOAD_ERROR
+    assert "missing result" in first.errors[0]
+    assert bulk.quote is None and first.rca_quote_id is None
+    bulk.missing_line = False
+    retry = load_plan.load_plan(bulk, plan(), deepcopy(bulk.track), ["query"])
+    assert retry.ok
+    assert bulk.quote["IsMigrated__c"] == "true"
+
+
+def test_completed_quote_recovers_callback_without_writing_again(monkeypatch):
+    bulk = Bulk()
+    setup(monkeypatch, bulk)
+    assert load_plan.load_plan(bulk, plan(), deepcopy(bulk.track), []).ok
+    calls = len(bulk.calls)
+    assert load_plan.load_plan(bulk, plan(), deepcopy(bulk.track), []).ok
+    assert len(bulk.calls) == calls
+
+
+def test_cleanup_failure_keeps_target_id_and_incomplete_marker(monkeypatch):
+    bulk = Bulk()
+    bulk.fail_delete = bulk.missing_line = True
+    setup(monkeypatch, bulk)
+    outcome = load_plan.load_plan(bulk, plan(), deepcopy(bulk.track), [])
+    assert outcome.error_code == codes.COMPENSATION_FAILED
+    assert outcome.rca_quote_id == "target"
+    assert bulk.quote["IsMigrated__c"] == "false"
+
+
+def test_interrupted_child_create_is_not_automatically_replayed(monkeypatch):
+    bulk = Bulk()
+    setup(monkeypatch, bulk)
+    planned = plan()
+    planned.groups = {"group": {"Name": "Fixture group"}}
+    planned.line_groups = {"line": "group"}
+
+    def timeout(*args):
+        raise RuntimeError("Network write result unknown")
+
+    monkeypatch.setattr(load_plan.rest, "create_records", timeout)
+    first = load_plan.load_plan(bulk, planned, deepcopy(bulk.track), [])
+    assert first.error_code == codes.LOAD_STATE_UNKNOWN
+    calls = len(bulk.calls)
+    retry = load_plan.load_plan(bulk, planned, deepcopy(bulk.track), [])
+    assert retry.error_code == codes.LOAD_STATE_UNKNOWN
+    assert len(bulk.calls) == calls and bulk.quote["Id"] == "target"

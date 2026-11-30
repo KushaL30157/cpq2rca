@@ -1,16 +1,55 @@
-"""sObject Collections PATCH, used for status callbacks only (spec 5.2, 7 step 5). Basic version."""
+"""REST queries, describes, and sObject Collections."""
 from app.sf.auth import SalesforceClient
 
 BATCH = 200
 
 
+class QueryRejected(RuntimeError):
+    def __init__(self, code: int, details: str):
+        self.code = code
+        super().__init__(f"SOQL query failed {code}: {details}")
+
+
+class WriteRejected(ValueError):
+    """The API returned an authoritative record-level rejection."""
+
+
+def describe(client: SalesforceClient, sobject: str) -> dict | None:
+    """None means the object is unavailable to the current identity."""
+    response = client.request("GET", f"sobjects/{sobject}/describe")
+    if response.status_code in (403, 404):
+        return None
+    response.raise_for_status()
+    return response.json()
+
+
+def create_records(client: SalesforceClient, sobject: str, records: list[dict]) -> list[str]:
+    """One atomic collection per request. The caller owns quote-level compensation."""
+    if len(records) > BATCH:
+        raise ValueError(f"At most {BATCH} records per create collection")
+    payload = [{"attributes": {"type": sobject}, **row} for row in records]
+    response = client.request("POST", "composite/sobjects", json={"allOrNone": True, "records": payload})
+    if 400 <= response.status_code < 500:
+        raise WriteRejected(f"{sobject} create rejected with HTTP {response.status_code}")
+    response.raise_for_status()
+    results = response.json()
+    if len(results) != len(records):
+        raise RuntimeError(f"{sobject} returned an incomplete create result")
+    if any(not row.get("success") for row in results):
+        codes = {e.get("statusCode", "UNKNOWN") for row in results for e in row.get("errors", [])}
+        raise WriteRejected(f"{sobject} create failed: {', '.join(sorted(codes))}")
+    if any(not row.get("id") for row in results):
+        raise RuntimeError(f"{sobject} create succeeded without record IDs")
+    return [row["id"] for row in results]
+
+
 def query(client: SalesforceClient, soql: str) -> list[dict]:
-    """Small REST SOQL query (tracking objects only; migration data always goes through Bulk API 2.0)."""
+    """Paginated REST SOQL query."""
     records, path, params = [], "query", {"q": soql}
     while True:
         r = client.request("GET", path, params=params)
         if r.status_code >= 400:
-            raise RuntimeError(f"SOQL query failed {r.status_code}: {r.text}")
+            raise QueryRejected(r.status_code, r.text)
         body = r.json()
         records.extend(body.get("records", []))
         if body.get("done", True) or not body.get("nextRecordsUrl"):

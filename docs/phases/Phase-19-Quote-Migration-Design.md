@@ -1,0 +1,110 @@
+# Phase 19 — Quote data migration design
+
+| | |
+|---|---|
+| Status | Implemented behind a default-off Python setting. Fixture verification is recorded below. |
+| Target | `cpq2rca` only, Salesforce API v68.0 |
+| Decisions | D-100–D-103 in the [decision log](../DECISIONS.md) |
+| Background | [Phase 18 research](Phase-18-Complex-Quote-Research.md) and [Phase 19 field inventory](Phase-19-Field-Inventory.md) |
+
+## 1. Decisions and tasks
+
+Every CPQ quote type and ordered state is eligible for evaluation as quote data. Source type and ordered state are stored in migration tracking. Orders, Contracts, Assets, and native lifecycle operations are outside the migration. When existing access, catalog, or configuration prevents faithful migration, the job reports a hold before writing RCA records. The field inventory documents unmapped values, which stay in CPQ.
+
+| Task | Implementation and acceptance |
+|---|---|
+| Field inventory | Document admin-visible fields and integration access, custom-field origin, and mapped, derived, inaccessible, and unmapped values. |
+| Source fixtures | Seed and calculate a new tagged CPQ dataset. Verify source topology and totals as the admin. Add test-only lifecycle type and ordered flags without generating downstream transactions. |
+| Python extraction and planning | Extract only readable fields. Build a quote-specific plan with a verified shape, compatible catalog, and reconciliable source quantities and prices. |
+| Loading and recovery | Persist native RCA structure and verify readback before setting the migrated flag. Retain enough job state to settle ambiguous writes before replay. |
+| Reprice and reconciliation | Reuse the separate reprice. Compare fresh pre-tax line and quote totals to the saved baseline. Report drift on the reprice fields. |
+| Rollout | Start with the current path. Approve exact quote-type, ordered-state, status, and topology combinations only after fixture evidence through the console, including cleanup. |
+
+## 2. Pipeline and implementation
+
+```mermaid
+flowchart LR
+    A["Existing API and batch worker"] --> B["Describe and extract"]
+    B --> C["Validate source shape and catalog"]
+    C -->|Required gap| D["Existing job failure status and hold reason"]
+    C --> E["Build plan and save baseline"]
+    E --> F["Load native quote structure"]
+    F --> G["Verify saved rows and mark migrated"]
+    G --> H["Separate reprice"]
+    H --> I["Compare line totals and quote subtotal"]
+```
+
+| Stage | Python modules | Behavior |
+|---|---|---|
+| Gate and track | `core/config.py`, `workers/tasks.py` | `PHASE19_ENABLED` defaults to false. The worker validates the org, reuses a capability cache across chunks, and preserves the existing API contracts and status picklists. |
+| Extract | `migration/extract.py`, `sf/rest.py` | `ExtractedChunk` indexes source rows by quote ID and contains catalog results, existing target quote identities, capability checks, and Bulk query IDs. Read source headers and lines through Bulk API 2.0. Small related reads use paginated SOQL and are scoped to selected quote or catalog IDs. A missing optional object is distinct from a queryable object that returns no rows. |
+| Classify | `migration/validate.py`, `migration/catalog.py` | Evaluate quote type and order state independently from line topology. Confirm source calculation, amounts, quote/group memberships, bundle edges, attribute definitions, and segment dates. Resolve one quote price book that can supply every line in its currency and selling model. Related catalog records are used as lookups. |
+| Transform | `migration/transform.py`, `migration/quote_plan.py` | Produce a pure `QuotePlan` with target header and line payloads, group and relationship dependencies, selected attributes, ramp series, and a `PriceBaseline`. A version 2 job snapshot contains source identity and classification, planned topology, currency, subtotal, and expected amount per legacy line. It uses decimal strings and excludes raw unmapped source fields. |
+| Save and verify | `migration/load_plan.py`, `sf/bulk.py`, `sf/rca.py` | Use Bulk upserts for header and lines with the existing external IDs. Create groups before their lines, and relationships and attributes after resolving target line IDs. Verify actual child identities, membership, amounts used as input, and mapped header values before setting `IsMigrated__c`. Build the quote in Draft and apply its supported source status before finalizing. |
+| Reprice | `migration/reprice.py`, `migration/reconcile.py`, `workers/tasks.py` | The existing API response or tracker confirms the operation. Version 2 jobs then poll for a fresh `LastPricedDate` and pre-tax amounts every five seconds for up to 60 seconds. Compare line totals by legacy line ID and `Quote.Subtotal` at the configured Salesforce currency scale. Tax processing remains outside the comparison. |
+
+Phase 19 processing runs quote by quote within the existing chunk worker so the operation journal belongs to a single quote. The ordinary default path retains its cross-quote Bulk jobs. Phase 19 throughput is a separate acceptance measurement.
+
+### Pricing and native structure
+
+The verified simple mapping uses standard `QuoteLineItem.UnitPrice` as the sales-price input. The two existing custom price fields retain the CPQ blended unit price and discount percentage. The worker keeps both RCA list-price fields catalog-driven. A whole-year term with a verified annual pricing model can use a normalized input. For example, a CPQ line totaling 240 over two annual pricing periods uses 120 per period. The stored expectation remains 240. Source amounts that need unsupported quantity, discount, or term semantics are held.
+
+Native line ramps stage the ramp on an anchor line, save through Place Sales Transaction, apply quantities through the context API, then resolve the generated lines by product and dates. A group ramp starts from a native group and clones successive segments. Multi-schedule group ramps require a separately verified construction path. Repricing remains a distinct operation using the existing Force and Skip preferences. [Create Ramp Deal](https://developer.salesforce.com/docs/revenue/revenue-management/guide/connect-resources-create-ramp-deal.html), [Update Ramp Deal](https://developer.salesforce.com/docs/revenue/revenue-management/guide/connect-resources-update-ramp-deal.html), [Group ramp actions](https://developer.salesforce.com/docs/revenue/revenue-management/guide/connect-requests-group-ramp-action-input.html)
+
+### Status and retry rules
+
+| Outcome | Existing tracking fields |
+|---|---|
+| Access, shape, or data hold | Migration `Failed` with codes such as `SOURCE_ACCESS_MISSING`, `TARGET_ACCESS_MISSING`, `STRUCTURE_NOT_SUPPORTED`, or `QUOTE_DATA_NOT_RECONCILABLE`. |
+| Settled write failure | Migration `Failed`. Delete the migration-owned partial quote and verify its absence. |
+| Pending write or uncertain cleanup | Keep the incomplete quote and its target ID. Record `LOAD_STATE_UNKNOWN` or `COMPENSATION_FAILED`. Wait for authoritative evidence before rebuilding. |
+| Verified migration with price drift | Migration `Succeeded`. Reprice `Failed` with `PRICE_DRIFT` and the affected line or subtotal. |
+| Successful call with no usable financial readback | Migration `Succeeded`. Reprice `Failed` with `PRICE_NOT_VERIFIED`. |
+
+The Phase 19 journal uses existing `Bulk_Job_Ids__c` to store query IDs, write IDs, and the pending operation. Record the Bulk ingest job ID before uploading rows. Record an unknown write before a child create or native save and replace it with a tracker ID when Salesforce returns one. Existing legacy snapshot and job-ID formats stay supported. When a completed quote belongs to the same job, verify it against the original plan before recovering the callback.
+
+## 3. Field and capability decisions
+
+| Example | Observed integration access and disposition |
+|---|---|
+| CPQ groups | `SBQQ__QuoteLineGroup__c` and `SBQQ__QuoteLine__c.SBQQ__Group__c` are unavailable. The quote-level grouped flag detects the hold. |
+| CPQ bundle options | `SBQQ__RequiredBy__c` is readable and detects child lines. `SBQQ__ProductOption__c` on the source line is unavailable, so the existing identity cannot verify the catalog option. |
+| CPQ configured attributes | The admin sees `SBQQ__ConfigurationAttribute__c`. The service cannot describe it, so products requiring configuration carry an explicit hold. |
+| CPQ MDQ | The source segment key, index, label, and date fields are readable. The dimension object and lookup are unavailable. An annual series can be evaluated from its complete dates and identity. |
+| RCA header start | Integration can read `Quote.StartDate`. The admin can write it, while the integration describe reports it read-only. Effective line dates are the mapped destination for supported fixtures. |
+| RCA native structure | Group, relationship, and line-attribute objects report create access. Each write path still needs fixture verification. |
+
+See the [field inventory](Phase-19-Field-Inventory.md) for field-by-field standard, managed custom, and org custom markings. A potential counterpart is distinct from a supported copy rule.
+
+Refresh the inventory with the read-only script [Get-FieldDescribes.ps1](../../scripts/phase19/Get-FieldDescribes.ps1), then render its metadata-only JSON with [build_field_inventory.py](../../scripts/phase19/build_field_inventory.py). The JSON in the service data directory is a local intermediate.
+
+## 4. Fixtures and operating commands
+
+Run the isolated fixture scripts in this order. The Phase 4 test catalog supplies the standalone products. The bundle script creates only its dedicated test catalog records. Tagged quotes can be inspected or retained for the console pilot.
+
+```powershell
+sf apex run --target-org cpq2rca --file scripts/apex/phase19_seed_quotes.apex
+sf apex run --target-org cpq2rca --file scripts/apex/phase19_seed_bundle.apex
+# Wait for CPQ calculation before assigning the quote-only fixture flags.
+sf apex run --target-org cpq2rca --file scripts/apex/phase19_verify_quotes.apex
+.\migration-service\.venv\Scripts\python.exe scripts/phase19/verify_fixtures.py
+```
+
+For an isolated integration-worker pilot, run `scripts/apex/phase19_prepare_batch.apex` and pass its batch ID to `verify_fixtures.py --batch-id <id>`. The command refuses an org outside `cpq2rca` and a batch containing an untagged or non-queued quote. A direct worker pilot does not exercise the Salesforce console dispatch or its Named Credential. Keep the release setting off until the console and cleanup checks pass. Use `phase19_cleanup_quotes.apex` only for selected Phase 19 fixture cleanup after active jobs have settled.
+
+`PHASE19_VERIFIED_SHAPES` is a JSON array of exact keys such as `Quote|false|Draft|standalone`. Combinations use sorted feature names separated by `+`. Examples include `group+ramp` and `long-term`. The read-only preview tentatively checks each candidate shape locally and has no effect on service configuration.
+
+## 5. Verification and release status
+
+The admin created and verified **13** separately tagged CPQ quotes in `cpq2rca`. The integration-worker pilot migrated and repriced **9 of 13** with exact pre-tax parity at Salesforce currency precision. It used the existing Salesforce integration identity and a tagged batch prepared by the admin.
+
+| Fixtures | Live outcome |
+|---|---|
+| Discounted one-year baseline | Migrated and repriced. Verified subtotal **950.00 USD**. |
+| Plain 24-month term | Migrated and repriced. Verified subtotal **200.00 USD** with **100.00 USD** per annual pricing period. |
+| Quote, Amendment, Renewal, and Re-Quote type and ordered-state coverage | The seven other standalone fixtures migrated and repriced. Each verified **500.00 USD** and retained source type and ordered flag in tracking. The baseline covers the unordered Quote case. |
+| Ordinary group and independent group schedules | Held before target writes. The integration identity cannot read the CPQ group object or line group lookup. |
+| Nested bundle with a CPQ Discount (%) configuration attribute | Held before target writes. The integration identity cannot read the line product-option reference or CPQ configuration definition. |
+| Two annual MDQ segments and a one-time fee | Source data was readable. The native ramp call returned no successful context. The worker deleted the partial quote and confirmed its absence. The existing fixture product has `CanRamp = false`. A new preflight check now holds this series before loading. |
+
+The follow-up integration preflight held MDQ with `STRUCTURE_NOT_SUPPORTED` and confirmed that the nine migrated fixtures have existing RCA quotes. The tagged source and successful RCA fixtures are available for review. The console dispatch and its Named Credential were outside this direct worker pilot. The released configuration remains default-off, with no shapes enabled by default.

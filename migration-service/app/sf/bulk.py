@@ -3,6 +3,7 @@ import csv
 import io
 import logging
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from app.sf.auth import SalesforceClient
@@ -56,11 +57,14 @@ class BulkClient:
         return rows, job_id
 
     # ---------- ingest ----------
-    def ingest(self, sobject: str, operation: str, rows: list[dict], external_id: str | None = None) -> IngestResult:
+    def ingest(self, sobject: str, operation: str, rows: list[dict], external_id: str | None = None,
+               on_started: Callable[[str], None] | None = None) -> IngestResult:
         spec = {"object": sobject, "operation": operation, "contentType": "CSV", "lineEnding": "LF"}
         if external_id:
             spec["externalIdFieldName"] = external_id
         job_id = self._ok(self.sf.request("POST", "jobs/ingest", json=spec)).json()["id"]
+        if on_started:
+            on_started(job_id)
         log.info("bulk ingest job %s created (%s %s, %d rows)", job_id, operation, sobject, len(rows))
         self._ok(self.sf.request("PUT", f"jobs/ingest/{job_id}/batches", content=_to_csv(rows).encode("utf-8"),
                                  headers={"Content-Type": "text/csv"}))
@@ -73,6 +77,9 @@ class BulkClient:
         log.info("bulk ingest job %s: %d ok, %d failed, %d unprocessed",
                  job_id, len(result.successful), len(result.failed), len(result.unprocessed))
         return result
+
+    def ingest_state(self, job_id: str) -> str:
+        return self._ok(self.sf.request("GET", f"jobs/ingest/{job_id}")).json()["state"]
 
     # ---------- helpers ----------
     def _wait(self, path: str) -> dict:
