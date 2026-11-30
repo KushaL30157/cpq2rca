@@ -141,20 +141,6 @@ def create_line_ramp(sf: SalesforceClient, quote_id: str, line_id: str, term: in
     })
 
 
-def view_line_ramp(sf: SalesforceClient, quote_id: str, line_id: str) -> str:
-    return _context_action(sf, "GET", line_id, "ramp-deal-view",
-                           params={"transactionId": quote_id, "transactionLineId": line_id})
-
-
-def update_line_ramp(sf: SalesforceClient, context_id: str, quote_id: str,
-                     quantities: dict[str, str]) -> str:
-    return _context_action(sf, "POST", context_id, "ramp-deal-update", json={
-        "addedNodes": [], "deletedNodes": [],
-        "updatedNodes": [{"contextNodePath": [context_id, quote_id, line_id], "contextNode": {"Quantity": float(qty)}}
-                         for line_id, qty in quantities.items()],
-    })
-
-
 def save_ramp_context(sf: SalesforceClient, quote_id: str, context_id: str) -> PlaceResult:
     body = place_body(quote_id, pricing_pref="Skip")
     body["contextDetails"] = {"contextId": context_id, "scope": "Session"}

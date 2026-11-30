@@ -112,6 +112,8 @@ def transform_phase19(quote: dict, check: QuoteCheck, job_id: str) -> QuotePlan:
     # reconciles at the individual line and preserves the calculator's subtotal.
     header.pop("Adjustment__c", None)
     ramp_lines = {line_id for ramp in check.ramps for line_id in ramp.line_ids}
+    line_ramp_terms = {line_id: 12 * len(ramp.line_ids) for ramp in check.ramps if not ramp.group_ids
+                       for line_id in ramp.line_ids}
     line_groups = {}
     planned_lines = {}
     for resolved, row in zip(check.lines, rows, strict=True):
@@ -134,7 +136,8 @@ def transform_phase19(quote: dict, check: QuoteCheck, job_id: str) -> QuotePlan:
             end = day(line.get("SBQQ__EffectiveEndDate__c") or line.get("SBQQ__EndDate__c")
                       or group.get("SBQQ__EndDate__c") or quote.get("SBQQ__EndDate__c"))
             end = end or (add_months_minus_day(start, term) if start else None)
-            row["SubscriptionTerm"] = str(term)
+            # RCA stores the schedule term on each native line ramp segment.
+            row["SubscriptionTerm"] = str(line_ramp_terms.get(lid, term))
             row["EndDate"] = end.isoformat() if end else None
         if resolved.selling_model_type == "Evergreen":
             row["SubscriptionTerm"] = None

@@ -233,14 +233,10 @@ def _load_ramp(journal, quote_id: str, ramp: Ramp, plan: QuotePlan, line_ids: di
     wanted = [plan.lines[lid] for lid in ramp.line_ids]
     if not ramp.group_ids:
         _prepare_line_ramp_anchor(journal, anchor_id)
-        context = rca.create_line_ramp(sf, quote_id, anchor_id, 12 * len(wanted))
+        context = rca.create_line_ramp(sf, quote_id, anchor_id, int(first["SubscriptionTerm"]))
         journal.native("save line ramp", lambda: rca.save_ramp_context(sf, quote_id, context))
         members = _native_segments(sf, quote_id, anchor_id, wanted)
-        context = rca.view_line_ramp(sf, quote_id, anchor_id)
-        context = rca.update_line_ramp(sf, context, quote_id,
-                                       {row["Id"]: source["Quantity"] for row, source in zip(members, wanted, strict=True)})
-        journal.native("save ramp segment quantities", lambda: rca.save_ramp_context(sf, quote_id, context))
-        members = _native_segments(sf, quote_id, anchor_id, wanted)
+        # The saved segments accept quantity and price inputs on their native line records.
         for lid, member in zip(ramp.line_ids, members, strict=True):
             _patch_generated(journal, member["Id"], plan.lines[lid])
             line_ids[lid] = member["Id"]
@@ -457,7 +453,6 @@ def load_plan(bulk: BulkClient, plan: QuotePlan, job: dict, query_jobs: list[str
             if lid in anchors:
                 ramp = anchors[lid]
                 row["EndDate"] = plan.lines[ramp.line_ids[-1]]["EndDate"]
-                row["SubscriptionTerm"] = str(12 * len(ramp.line_ids))
             line_rows.append(row)
         line_ids = journal.bulk(bulk, "QuoteLineItem", "upsert", line_rows, "Legacy_Quote_Line__c", "Legacy_Quote_Line__c")
         for ramp in plan.ramps:

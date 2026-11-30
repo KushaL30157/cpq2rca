@@ -4,7 +4,7 @@ from decimal import Decimal
 import pytest
 
 from app.migration import codes, load_plan
-from app.migration.quote_plan import PriceBaseline, QuotePlan
+from app.migration.quote_plan import PriceBaseline, QuotePlan, Ramp
 from app.sf.bulk import IngestResult
 
 
@@ -125,3 +125,32 @@ def test_ramp_anchor_clears_only_a_stored_zero(monkeypatch, uplift, after, mark_
         load_plan._prepare_line_ramp_anchor(journal, "anchor")
 
     assert patches == ([{"Id": "anchor", "UnitPriceUplift": None}] if uplift == 0 else [])
+
+
+def test_line_ramp_applies_quantities_to_saved_segments(monkeypatch):
+    planned = plan()
+    planned.lines["line"].update({"Product2Id": "product", "SubscriptionTerm": "24",
+                                  "StartDate": "2027-01-01", "EndDate": "2027-12-31"})
+    planned.lines["next"] = {**planned.lines["line"], "Legacy_Quote_Line__c": "next", "Quantity": "3",
+                             "StartDate": "2028-01-01", "EndDate": "2028-12-31"}
+    anchor = {"Id": "anchor", "Product2Id": "product", "StartDate": "2027-01-01", "EndDate": "2027-12-31",
+              "RampIdentifier": "ramp", "SegmentIdentifier": "segment-1"}
+    second = {**anchor, "Id": "second", "StartDate": "2028-01-01", "EndDate": "2028-12-31",
+              "SegmentIdentifier": "segment-2"}
+    bulk = Bulk()
+    journal = load_plan.WriteJournal(bulk, "job", [], None)
+    writes = []
+    monkeypatch.setattr(journal, "record", lambda *args: None)
+    monkeypatch.setattr(load_plan, "_scoped", lambda *args: [{"UnitPriceUplift": None}])
+    monkeypatch.setattr(load_plan, "_read_lines", lambda *args: [second, anchor])
+    monkeypatch.setattr(load_plan.rca, "create_line_ramp", lambda *args: "context")
+    monkeypatch.setattr(load_plan.rca, "save_ramp_context", lambda *args: load_plan.rca.PlaceResult(True, http_status=200))
+    monkeypatch.setattr(load_plan, "_patch", lambda journal, obj, rows: writes.extend(rows))
+
+    line_ids = {"line": "anchor"}
+    load_plan._load_ramp(journal, "target", Ramp(["line", "next"]), planned, line_ids, {})
+
+    assert [(row["Id"], row["Legacy_Quote_Line__c"], row["Quantity"]) for row in writes] == [
+        ("anchor", "line", "2"), ("second", "next", "3"),
+    ]
+    assert line_ids == {"line": "anchor", "next": "second"}

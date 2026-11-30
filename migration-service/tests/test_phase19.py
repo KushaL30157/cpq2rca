@@ -108,6 +108,7 @@ def test_ramp_preflight_requires_catalog_eligibility_and_keeps_segment_labels():
     assert check.ok, check.error_message()
     plan = transform_phase19(q, check, "job")
     assert plan.ramps[0].line_ids == ["s1", "s2"]
+    assert [plan.lines[lid]["SubscriptionTerm"] for lid in plan.ramps[0].line_ids] == ["24", "24"]
     assert plan.lines["s2"]["SegmentName"] == "Year 2"
 
 
