@@ -127,3 +127,9 @@ powershell -ExecutionPolicy Bypass -File scripts\phase15\Invoke-Reprice.ps1 -Job
 - **What `Invoke-Reprice.ps1` is for:** not needed in the normal flow (Migrate Selected reprices by itself). It is only for re-runs, or for quotes migrated before Phase 15.
 - **Speed:** MB-00023 repriced 500 quotes in 6 min 06 s (5 in parallel, ~3.6 s per call). `REPRICE_CONCURRENCY` sets the parallelism.
 - **Re-run the 500-quote end-to-end test:** run `sf apex run --file scripts/apex/phase16_reset_volume.apex --target-org cpq2rca` until it prints DONE, then select the 500 volume quotes in the console (Shift-click, not select-all: MIGTEST Q1 is already migrated) → Migrate Selected.
+
+## 13. Edit migrated quotes in the RCA UI
+Editing a migrated quote line in RCA (for example its end date) runs Product Discovery and UI pricing, which the migration and the reprice skip. Without this setup the edit fails with *"We couldn't retrieve the product and price information. Ensure that the Product Discovery is set up correctly, or refresh the Decision Tables"*.
+1. Run `sf apex run --target-org cpq2rca --file scripts/apex/rca_migration_catalog.apex`. It adds every mapped RCA product (`Legacy_CPQ_Product__c` set) to the catalog **Migrated Products**, category **Migrated Quote Products**. It is idempotent.
+2. Fully refresh the active pricing and qualification decision tables (usage types DefaultPricing, PricingDiscovery, ProductQualification, ProductCategoryQualification). In Setup use **Decision Tables → Refresh**, or call the standard action `POST /services/data/v68.0/actions/standard/refreshDecisionTable` with `{"inputs":[{"DecisionTableApiName":"<name>","isDecisionTableIncremental":false}]}`.
+3. Repeat both steps after you add new mapped products or price book entries.
