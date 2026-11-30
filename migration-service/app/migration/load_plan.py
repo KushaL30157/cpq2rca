@@ -151,6 +151,8 @@ def target_access_errors(plan: QuotePlan, caps: CapabilityCache) -> list[str]:
         # Only fields that we patch on generated lines need update permission.
         generated = line_fields - {"Product2Id", "PricebookEntryId", "QuoteLineGroupId"}
         specs.append(("QuoteLineItem", generated - {"StartDate", "EndDate", "SubscriptionTerm"}, "updateable"))
+    if any(not ramp.group_ids for ramp in plan.ramps):
+        specs.append(("QuoteLineItem", {"UnitPriceUplift"}, "updateable"))
     if any(ramp.group_ids for ramp in plan.ramps):
         specs.append(("QuoteLineGroup", {"Type", "ParentQuoteLineGroupId"}, "createable"))
     errors = [f"{obj}.{key} ({operation})" for obj, fields, operation in specs
@@ -207,12 +209,30 @@ def _patch_generated(journal, record_id: str, wanted: dict, *, group: bool = Fal
     _patch(journal, "QuoteLineItem", [{"Id": record_id, **{k: v for k, v in wanted.items() if k not in omitted}}])
 
 
+def _prepare_line_ramp_anchor(journal, anchor_id: str) -> None:
+    where = f"Id IN {soql_in([anchor_id])}"
+    rows = _scoped(journal.sf, "QuoteLineItem", ["UnitPriceUplift"], where)
+    if len(rows) != 1 or "UnitPriceUplift" not in rows[0]:
+        raise WriteRejected("RCA did not return the ramp anchor's price uplift")
+    uplift = rows[0]["UnitPriceUplift"]
+    if uplift is None:
+        return
+    if number(uplift) != 0:
+        raise WriteRejected(f"Ramp anchor has a nonzero price uplift ({uplift}); explicit price mapping is required")
+    # Ramp Deal Create rejects a populated uplift, including the stored numeric zero.
+    _patch(journal, "QuoteLineItem", [{"Id": anchor_id, "UnitPriceUplift": None}])
+    rows = _scoped(journal.sf, "QuoteLineItem", ["UnitPriceUplift"], where)
+    if len(rows) != 1 or rows[0].get("UnitPriceUplift", "missing") is not None:
+        raise WriteRejected("RCA retained a price uplift after clearing the ramp anchor's zero")
+
+
 def _load_ramp(journal, quote_id: str, ramp: Ramp, plan: QuotePlan, line_ids: dict, group_ids: dict) -> None:
     sf = journal.sf
     first = plan.lines[ramp.line_ids[0]]
     anchor_id = line_ids[ramp.line_ids[0]]
     wanted = [plan.lines[lid] for lid in ramp.line_ids]
     if not ramp.group_ids:
+        _prepare_line_ramp_anchor(journal, anchor_id)
         context = rca.create_line_ramp(sf, quote_id, anchor_id, 12 * len(wanted))
         journal.native("save line ramp", lambda: rca.save_ramp_context(sf, quote_id, context))
         members = _native_segments(sf, quote_id, anchor_id, wanted)

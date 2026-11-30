@@ -1,6 +1,8 @@
 from copy import deepcopy
 from decimal import Decimal
 
+import pytest
+
 from app.migration import codes, load_plan
 from app.migration.quote_plan import PriceBaseline, QuotePlan
 from app.sf.bulk import IngestResult
@@ -105,3 +107,21 @@ def test_interrupted_child_create_is_not_automatically_replayed(monkeypatch):
     retry = load_plan.load_plan(bulk, planned, deepcopy(bulk.track), [])
     assert retry.error_code == codes.LOAD_STATE_UNKNOWN
     assert len(bulk.calls) == calls and bulk.quote["Id"] == "target"
+
+
+@pytest.mark.parametrize("uplift, after, mark_error", [(0, None, None), (None, None, None),
+                                                        (0, 0, "retained"), (5, 5, "nonzero")])
+def test_ramp_anchor_clears_only_a_stored_zero(monkeypatch, uplift, after, mark_error):
+    journal = load_plan.WriteJournal(Bulk(), "job", [], None)
+    values = iter([uplift, after])
+    patches = []
+    monkeypatch.setattr(load_plan, "_scoped", lambda *args: [{"UnitPriceUplift": next(values)}])
+    monkeypatch.setattr(load_plan, "_patch", lambda journal, obj, rows: patches.extend(rows))
+
+    if mark_error:
+        with pytest.raises(load_plan.WriteRejected, match=mark_error):
+            load_plan._prepare_line_ramp_anchor(journal, "anchor")
+    else:
+        load_plan._prepare_line_ramp_anchor(journal, "anchor")
+
+    assert patches == ([{"Id": "anchor", "UnitPriceUplift": None}] if uplift == 0 else [])
