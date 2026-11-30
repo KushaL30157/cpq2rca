@@ -6,9 +6,10 @@
 public with sharing class MigrationConsoleController {
 
     public static final Integer MAX_QUOTES = 2000;
-    // A job in one of these states blocks a new start for the same CPQ quote.
+    // A job in one of these states blocks a new start for the same CPQ quote. A Succeeded job is re-migrated:
+    // its RCA quote is deleted first (D-108).
     private static final Set<String> BLOCKING_STATUSES = new Set<String>{
-        'Queued', 'Extracting', 'Validating', 'Transforming', 'Loading', 'Succeeded'
+        'Queued', 'Extracting', 'Validating', 'Transforming', 'Loading'
     };
     // Phase 17: a migration still running blocks a reprice; so does a reprice still running (unless stuck > 30 min).
     private static final Set<String> MIGRATION_RUNNING = new Set<String>{ 'Queued', 'Extracting', 'Validating', 'Transforming', 'Loading' };
@@ -109,14 +110,28 @@ public with sharing class MigrationConsoleController {
         Set<String> keys = new Set<String>();
         for (Id i : cpqQuoteIds) { keys.add(String.valueOf(i)); }
         Map<String, Migration_Job__c> existing = new Map<String, Migration_Job__c>();
-        for (Migration_Job__c j : [SELECT Id, Idempotency_Key__c, Status__c, Attempt__c FROM Migration_Job__c WHERE Idempotency_Key__c IN :keys]) {
+        for (Migration_Job__c j : [SELECT Id, Idempotency_Key__c, Status__c, Attempt__c, Reprice_Status__c
+                                   FROM Migration_Job__c WHERE Idempotency_Key__c IN :keys]) {
             existing.put(j.Idempotency_Key__c, j);
         }
         List<String> blocked = new List<String>();
+        Set<String> remigrate = new Set<String>();
         for (Migration_Job__c j : existing.values()) {
             if (BLOCKING_STATUSES.contains(j.Status__c)) { blocked.add(j.Idempotency_Key__c + ' (' + j.Status__c + ')'); }
+            else if (REPRICE_RUNNING.contains(j.Reprice_Status__c)) { blocked.add(j.Idempotency_Key__c + ' (reprice ' + j.Reprice_Status__c + ')'); }
+            else if (j.Status__c == 'Succeeded') { remigrate.add(j.Idempotency_Key__c); }
         }
-        if (!blocked.isEmpty()) { throw error('Already queued or migrated: ' + String.join(blocked, ', ')); }
+        if (!blocked.isEmpty()) { throw error('Migration or reprice still running: ' + String.join(blocked, ', ')); }
+
+        // Re-migration (D-108): remove the existing RCA quote so the worker creates exactly one new one.
+        if (!remigrate.isEmpty()) {
+            if (!Schema.sObjectType.Quote.isDeletable()) { throw error('You do not have permission to delete quotes.'); }
+            delete [SELECT Id FROM Quote WHERE Legacy_Quote__c IN :remigrate];
+            for (String key : remigrate) {
+                Migration_Job__c j = existing.get(key);
+                j.RCA_Quote__c = null;
+            }
+        }
 
         Migration_Batch__c batch = new Migration_Batch__c(Type__c = 'Migration', Status__c = 'Draft', Requested_By__c = UserInfo.getUserId());
         insert batch;

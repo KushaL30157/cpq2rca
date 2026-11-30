@@ -43,6 +43,7 @@ Error codes: see [Data-Flow-and-APIs.md §2](Data-Flow-and-APIs.md) and spec §8
 - Apex: `scripts/apex/phase6_manual_retry.apex` retries the latest Dispatch Failed batch.
 
 ## 6. Delete a migrated quote and migrate it again
+- **Simplest:** select the migrated quote and click **Migrate Selected**. The console deletes the existing RCA quote and migrates it again as the next attempt of the same job (D-108).
 - **There is no console button yet** (backlog B3). Use the Apex method `MigrationConsoleController.deleteMigratedQuote(rcaQuoteId)`, for example through `scripts/apex/phase12_delete_q1.apex`.
 - The job becomes `Failed / DELETED_BY_USER`, and the quote can be migrated again; that creates exactly one new RCA quote.
 - **Do not undelete** the old quote from the Recycle Bin (D-20).
@@ -94,7 +95,7 @@ See [Connectivity-and-Auth.md §4](Connectivity-and-Auth.md).
 | Jobs stuck in **Queued** after Submitted | The service crashed or was restarted mid-batch (there are no retries yet, B5). Check `uvicorn.log`; delete the batch (or set its jobs to Failed) and migrate again |
 | Job **UNEXPECTED** | The message holds the Python exception. Usually auth (`AUTH_ERROR`: check the `.env` key paths) or the org changed |
 | Job **SF_LOAD_ERROR** | `Error_Message__c` shows the Salesforce error for the quote or line. The quote was compensated (deleted) |
-| "Already queued or migrated" | The quote has an active or succeeded job; delete the RCA quote first (§6) to re-migrate |
+| "Migration or reprice still running" | The quote's migration or reprice is still in progress. Wait until it finishes, then select it again. A **Succeeded** quote can be selected again: **Migrate Selected** deletes its RCA quote and migrates it fresh (D-108) |
 | CLI `sf` warnings about an update | Harmless (`@salesforce/cli` update available) |
 | Quote still shows "The prices aren't up to date … Refresh" | Its job's `Reprice_Status__c` is not `Succeeded`. Read `Reprice_Error__c`, then select it in the console (Reprice Status = Failed) and click **Reprice Selected** (§12), or click Refresh on the quote |
 | Jobs left with `Reprice_Status__c = Queued` | The service restarted during a reprice. After 30 min they no longer block: select them and click **Reprice Selected** (or run §12 with `-BatchId`) |
