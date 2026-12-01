@@ -2,9 +2,15 @@
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 SERVICE_ROOT = Path(__file__).resolve().parents[2]
+
+
+class QuoteAttributeMapping(BaseModel):
+    definition_id: str
+    picklist_values: dict[str, str] = Field(default_factory=dict)
 
 
 class Settings(BaseSettings):
@@ -28,6 +34,12 @@ class Settings(BaseSettings):
 
     chunk_size: int = 200
     data_dir: Path = SERVICE_ROOT / "data"
+
+    phase19_enabled: bool = False
+    phase19_verified_shapes: set[str] = Field(default_factory=set)
+    phase19_fixture_quote_ids: set[str] = Field(default_factory=set)
+    phase19_unconfigured_product_ids: set[str] = Field(default_factory=set)
+    phase19_attribute_mappings: dict[str, dict[str, QuoteAttributeMapping]] = Field(default_factory=dict)
 
     # Reprice after each batch (Phase 15): Place Sales Transaction, Force pricing, configuration skipped (D-77/D-78)
     reprice_enabled: bool = True

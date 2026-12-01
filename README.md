@@ -70,7 +70,11 @@ More use cases (retry, delete and re-migrate, product mapping, re-seeding, tests
 | [docs/How-To.md](docs/How-To.md) | Step-by-step use cases |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Decision log D-1… (every deviation and finding) |
 | [docs/RCA_Migration_Phased_Plan.md](docs/RCA_Migration_Phased_Plan.md) | 13-phase plan and tracker |
-| [docs/phases/](docs/phases/) | One doc per phase (0–12, 14–17), with test evidence. Phase 14 = reprice research (why migrated quotes show "Refresh"); 15 = the reprice after each batch + `POST /v1/reprices`; 16 = reprice status in the console + the 500-quote end-to-end run; 17 = the **Reprice Selected** button + status filters |
+| [docs/phases/](docs/phases/) | Phase documentation (0–12, 14–19). Phases 14–17 cover reprice research, implementation, end-to-end evidence, and the **Reprice Selected** button |
+| [Phase 18 research](docs/phases/Phase-18-Complex-Quote-Research.md) | How CPQ and Revenue Cloud represent complex quotes, field mappings, and decisions for review before design |
+| [Phase 19 design](docs/phases/Phase-19-Quote-Migration-Design.md) | Opt-in Python quote migration, field inventory, test fixtures, and reprice reconciliation |
+| [Phase 20 design](docs/phases/Phase-20-Ramped-Bundle-Design.md) | Annual bundles with ramped children, parent price allocation, and native RCA group ramps |
+| [Quote structure coverage](docs/Quote-Structure-Coverage.md) | Which CPQ quote structures migrate, which are held by rule, and which are not yet covered; test quotes and next-phase candidates |
 | [docs/RCA_Python_Migration_Build_Prompt.md](docs/RCA_Python_Migration_Build_Prompt.md) | The original specification |
 
 ## Ground rules

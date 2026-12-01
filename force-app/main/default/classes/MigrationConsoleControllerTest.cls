@@ -70,19 +70,59 @@ private class MigrationConsoleControllerTest {
     }
 
     @IsTest
-    static void startMigrationRejectsActiveOrMigratedQuotes() {
+    static void startMigrationRejectsRunningQuotes() {
         accept();
         List<Id> ids = draftQuoteIds();
         Test.startTest();
         MigrationConsoleController.startMigration(ids);
         try {
             MigrationConsoleController.startMigration(ids);
-            Assert.fail('second start must be rejected');
+            Assert.fail('second start must be rejected while the first is queued');
         } catch (AuraHandledException e) {
-            Assert.isTrue(messageOf(e).startsWith('Already queued or migrated'), messageOf(e));
+            Assert.isTrue(messageOf(e).startsWith('Migration or reprice still running'), messageOf(e));
         }
         Test.stopTest();
         Assert.areEqual(1, [SELECT COUNT() FROM Migration_Batch__c]);
+    }
+
+    @IsTest
+    static void startMigrationRemigratesSucceededQuote() {
+        accept();
+        Id q = draftQuoteIds()[0];
+        Quote rca = new Quote(Name = 'CTRLTEST RCA', Pricebook2Id = Test.getStandardPricebookId(), Legacy_Quote__c = String.valueOf(q), IsMigrated__c = true);
+        insert rca;
+        Migration_Batch__c b = new Migration_Batch__c(Status__c = 'Completed');
+        insert b;
+        Migration_Job__c j = new Migration_Job__c(Migration_Batch__c = b.Id, CPQ_Quote__c = q, Idempotency_Key__c = String.valueOf(q),
+            Status__c = 'Succeeded', Attempt__c = 1, RCA_Quote__c = rca.Id, Reprice_Status__c = 'Failed', Reprice_Error__c = 'PRICE_DRIFT');
+        insert j;
+
+        Test.startTest();
+        Id batchId = MigrationConsoleController.startMigration(new List<Id>{ q });
+        Test.stopTest();
+
+        Assert.areEqual(0, [SELECT COUNT() FROM Quote WHERE Id = :rca.Id]);
+        Migration_Job__c after = [SELECT Status__c, Attempt__c, RCA_Quote__c, Reprice_Status__c, Migration_Batch__c FROM Migration_Job__c WHERE Id = :j.Id];
+        Assert.areEqual('Queued', after.Status__c);
+        Assert.areEqual(2, after.Attempt__c);
+        Assert.isNull(after.RCA_Quote__c);
+        Assert.isNull(after.Reprice_Status__c);
+        Assert.areEqual(batchId, after.Migration_Batch__c);
+    }
+
+    @IsTest
+    static void startMigrationRejectsQuoteWithRunningReprice() {
+        Id q = draftQuoteIds()[0];
+        Migration_Batch__c b = new Migration_Batch__c(Status__c = 'Completed');
+        insert b;
+        insert new Migration_Job__c(Migration_Batch__c = b.Id, CPQ_Quote__c = q, Idempotency_Key__c = String.valueOf(q),
+            Status__c = 'Succeeded', Reprice_Status__c = 'In Progress');
+        try {
+            MigrationConsoleController.startMigration(new List<Id>{ q });
+            Assert.fail('a running reprice must block re-migration');
+        } catch (AuraHandledException e) {
+            Assert.isTrue(messageOf(e).contains('reprice In Progress'), messageOf(e));
+        }
     }
 
     @IsTest

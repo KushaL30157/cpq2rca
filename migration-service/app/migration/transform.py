@@ -3,8 +3,9 @@ Never sends ProductSellingModelId (comes from the PBE, D-2) or the standard Disc
 import json
 from decimal import ROUND_HALF_UP, Decimal
 
-from app.migration.validate import QuoteCheck, ResolvedLine
-from app.migration.values import add_months_minus_day, day, fmt, number, text
+from app.migration.quote_plan import PriceBaseline, QuotePlan
+from app.migration.validate import CPQ_BILLING_FREQUENCIES, QuoteCheck, ResolvedLine, _term
+from app.migration.values import add_months_minus_day, boolean, day, fmt, number, text
 
 TWO = Decimal("0.01")
 SUBSCRIPTION_TYPES = {"TermDefined", "Evergreen"}
@@ -101,3 +102,92 @@ def transform_quote(quote: dict, check: QuoteCheck, job_id: str) -> tuple[dict, 
 def snapshot(header: dict, lines: list[dict]) -> str:
     """JSON for Migration_Job__c.Mapping_Snapshot__c."""
     return json.dumps({"quote": header, "lines": lines}, indent=1)
+
+
+def transform_phase19(quote: dict, check: QuoteCheck, job_id: str) -> QuotePlan:
+    if check.baseline is None or not check.ok:
+        raise ValueError("Phase 19 transformation requires a validated price baseline")
+    header, rows = transform_quote(quote, check, job_id)
+    # The legacy adjustment aggregates price-basis differences. Phase 19
+    # reconciles at the individual line and preserves the calculator's subtotal.
+    header.pop("Adjustment__c", None)
+    ramp_lines = {line_id for ramp in check.ramps for line_id in ramp.line_ids}
+    line_ramp_terms = {line_id: 12 * len(ramp.line_ids) for ramp in check.ramps if not ramp.group_ids
+                       for line_id in ramp.line_ids}
+    line_groups = {}
+    planned_lines = {}
+    for resolved, row in zip(check.lines, rows, strict=True):
+        line = resolved.line
+        lid = line["Id"]
+        group_id = text(line.get("SBQQ__Group__c"))
+        if group_id:
+            line_groups[lid] = group_id
+        group = check.groups.get(group_id, {})
+        start = day(line.get("SBQQ__EffectiveStartDate__c") or line.get("SBQQ__StartDate__c")
+                    or group.get("SBQQ__StartDate__c") or quote.get("SBQQ__StartDate__c"))
+        if start and (resolved.selling_model_type != "OneTime" or row.get("StartDate")):
+            row["StartDate"] = start.isoformat()
+        if resolved.selling_model_type in SUBSCRIPTION_TYPES:
+            frequency = text(line.get("SBQQ__BillingFrequency__c") or quote.get("SBQQ__BillingFrequency__c"))
+            if frequency:
+                row["BillingFrequency"] = CPQ_BILLING_FREQUENCIES[frequency]
+        if resolved.selling_model_type == "TermDefined":
+            term = int(_term(quote, line, group))
+            end = day(line.get("SBQQ__EffectiveEndDate__c") or line.get("SBQQ__EndDate__c")
+                      or group.get("SBQQ__EndDate__c") or quote.get("SBQQ__EndDate__c"))
+            end = end or (add_months_minus_day(start, term) if start else None)
+            # RCA stores the schedule term on each native line ramp segment.
+            row["SubscriptionTerm"] = str(line_ramp_terms.get(lid, term))
+            row["EndDate"] = end.isoformat() if end else None
+        if resolved.selling_model_type == "Evergreen":
+            row["SubscriptionTerm"] = None
+            row["EndDate"] = text(line.get("SBQQ__EffectiveEndDate__c") or line.get("SBQQ__EndDate__c"))
+        if lid in check.unit_prices:
+            row["UnitPrice"] = fmt(check.unit_prices[lid])
+        if lid in ramp_lines and text(line.get("SBQQ__SegmentLabel__c")):
+            row["SegmentName"] = text(line["SBQQ__SegmentLabel__c"])
+        planned_lines[lid] = {key: value for key, value in row.items() if value is not None}
+    groups = {}
+    for gid, group in check.groups.items():
+        groups[gid] = {key: value for key, value in {
+            "Name": text(group.get("Name")), "StartDate": text(group.get("SBQQ__StartDate__c")),
+            "EndDate": text(group.get("SBQQ__EndDate__c")),
+            "Discount": fmt(number(group.get("SBQQ__AdditionalDiscountRate__c"))),
+        }.items() if value is not None}
+    plan = QuotePlan(
+        {key: value for key, value in header.items() if value is not None},
+        planned_lines, check.baseline, str(quote.get("SBQQ__Type__c") or ""),
+        boolean(quote.get("SBQQ__Ordered__c")), check.shape, groups, line_groups,
+        check.relationships, check.attributes, check.ramps,
+    )
+    if check.bundle_periods:
+        _expand_bundle(plan, check)
+    return plan
+
+
+def _expand_bundle(plan: QuotePlan, check: QuoteCheck) -> None:
+    source_lines, source_relationships = plan.lines, plan.relationships
+    plan.lines, plan.relationships = {}, {}
+    totals, lineage = {}, {}
+    claimed = set()
+    for index, period in enumerate(check.bundle_periods, start=1):
+        group = f"segment-{index}"
+        plan.groups[group] = {"Name": f"Year {index}", "StartDate": period.start, "EndDate": period.end}
+        keys = {lid: f"{lid}:{index}" for lid in sorted(period.amounts)}
+        plan.bundle_segments.append(list(keys.values()))
+        for lid, key in keys.items():
+            row = {**source_lines[lid], "StartDate": period.start, "EndDate": period.end,
+                   "BillingFrequency": "Annual", "PeriodBoundary": "Anniversary", "SubscriptionTerm": "12",
+                   "UnitPrice": fmt(period.unit_prices[lid]), "CPQ_Final_Price__c": fmt(period.unit_prices[lid])}
+            if lid in claimed:
+                row.pop("Legacy_Quote_Line__c")
+            claimed.add(lid)
+            plan.lines[key], plan.line_groups[key] = row, group
+            totals[key] = period.amounts[lid]
+            lineage[key] = {"source": lid, "start": period.start, "end": period.end}
+            if lid in source_relationships:
+                link = source_relationships[lid]
+                plan.relationships[key] = {**link, "MainQuoteLineId": keys[link["MainQuoteLineId"]],
+                                           "RootQuoteLineId": keys[link["RootQuoteLineId"]]}
+    original = plan.baseline
+    plan.baseline = PriceBaseline(original.currency, original.scale, original.subtotal, totals, lineage)

@@ -19,7 +19,8 @@ def number(v) -> Decimal | None:
     if v is None:
         return None
     try:
-        return Decimal(v)
+        parsed = Decimal(v)
+        return parsed if parsed.is_finite() else None
     except InvalidOperation:
         return None
 

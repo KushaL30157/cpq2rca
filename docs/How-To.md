@@ -43,6 +43,7 @@ Error codes: see [Data-Flow-and-APIs.md §2](Data-Flow-and-APIs.md) and spec §8
 - Apex: `scripts/apex/phase6_manual_retry.apex` retries the latest Dispatch Failed batch.
 
 ## 6. Delete a migrated quote and migrate it again
+- **Simplest:** select the migrated quote and click **Migrate Selected**. The console deletes the existing RCA quote and migrates it again as the next attempt of the same job (D-108).
 - **There is no console button yet** (backlog B3). Use the Apex method `MigrationConsoleController.deleteMigratedQuote(rcaQuoteId)`, for example through `scripts/apex/phase12_delete_q1.apex`.
 - The job becomes `Failed / DELETED_BY_USER`, and the quote can be migrated again; that creates exactly one new RCA quote.
 - **Do not undelete** the old quote from the Recycle Bin (D-20).
@@ -94,7 +95,7 @@ See [Connectivity-and-Auth.md §4](Connectivity-and-Auth.md).
 | Jobs stuck in **Queued** after Submitted | The service crashed or was restarted mid-batch (there are no retries yet, B5). Check `uvicorn.log`; delete the batch (or set its jobs to Failed) and migrate again |
 | Job **UNEXPECTED** | The message holds the Python exception. Usually auth (`AUTH_ERROR`: check the `.env` key paths) or the org changed |
 | Job **SF_LOAD_ERROR** | `Error_Message__c` shows the Salesforce error for the quote or line. The quote was compensated (deleted) |
-| "Already queued or migrated" | The quote has an active or succeeded job; delete the RCA quote first (§6) to re-migrate |
+| "Migration or reprice still running" | The quote's migration or reprice is still in progress. Wait until it finishes, then select it again. A **Succeeded** quote can be selected again: **Migrate Selected** deletes its RCA quote and migrates it fresh (D-108) |
 | CLI `sf` warnings about an update | Harmless (`@salesforce/cli` update available) |
 | Quote still shows "The prices aren't up to date … Refresh" | Its job's `Reprice_Status__c` is not `Succeeded`. Read `Reprice_Error__c`, then select it in the console (Reprice Status = Failed) and click **Reprice Selected** (§12), or click Refresh on the quote |
 | Jobs left with `Reprice_Status__c = Queued` | The service restarted during a reprice. After 30 min they no longer block: select them and click **Reprice Selected** (or run §12 with `-BatchId`) |
@@ -126,3 +127,9 @@ powershell -ExecutionPolicy Bypass -File scripts\phase15\Invoke-Reprice.ps1 -Job
 - **What `Invoke-Reprice.ps1` is for:** not needed in the normal flow (Migrate Selected reprices by itself). It is only for re-runs, or for quotes migrated before Phase 15.
 - **Speed:** MB-00023 repriced 500 quotes in 6 min 06 s (5 in parallel, ~3.6 s per call). `REPRICE_CONCURRENCY` sets the parallelism.
 - **Re-run the 500-quote end-to-end test:** run `sf apex run --file scripts/apex/phase16_reset_volume.apex --target-org cpq2rca` until it prints DONE, then select the 500 volume quotes in the console (Shift-click, not select-all: MIGTEST Q1 is already migrated) → Migrate Selected.
+
+## 13. Edit migrated quotes in the RCA UI
+Editing a migrated quote line in RCA (for example its end date) runs Product Discovery and UI pricing, which the migration and the reprice skip. Without this setup the edit fails with *"We couldn't retrieve the product and price information. Ensure that the Product Discovery is set up correctly, or refresh the Decision Tables"*.
+1. Run `sf apex run --target-org cpq2rca --file scripts/apex/rca_migration_catalog.apex`. It adds every mapped RCA product (`Legacy_CPQ_Product__c` set) to the catalog **Migrated Products**, category **Migrated Quote Products**. It is idempotent.
+2. Fully refresh the active pricing and qualification decision tables (usage types DefaultPricing, PricingDiscovery, ProductQualification, ProductCategoryQualification). In Setup use **Decision Tables → Refresh**, or call the standard action `POST /services/data/v68.0/actions/standard/refreshDecisionTable` with `{"inputs":[{"DecisionTableApiName":"<name>","isDecisionTableIncremental":false}]}`.
+3. Repeat both steps after you add new mapped products or price book entries.
