@@ -30,6 +30,19 @@ This file is the execution and tracking plan. The spec stays the source of truth
 | 15 | Reprice implementation: automatic after each batch + `POST /v1/reprices` backfill, basic: [doc](phases/Phase-15-Reprice-Implementation.md) | Python + SF metadata | 14 | ✅ 2026-11-26 |
 | 16 | Reprice status in the console, response-based success (sync + async), 500-quote E2E: [doc](phases/Phase-16-Reprice-Status-E2E.md) | Python + SF metadata + LWC | 15 | ✅ 2026-11-26 (MB-00023: 500/500 in 8 min 49 s) |
 | 17 | "Reprice Selected" button (Reprice batch) + Migration / Reprice Status filters: [doc](phases/Phase-17-Reprice-Button.md) | Apex + LWC + SF metadata | 16 | ✅ 2026-11-26 (MB-00024) |
+| 18 | Complex quote research: [doc](phases/Phase-18-Complex-Quote-Research.md) | Research | 12 | ✅ 2026-11-27 |
+| 19 | Quote data migration (shapes, bundles, attributes, ramps; default-off): [design](phases/Phase-19-Quote-Migration-Design.md) · [field inventory](phases/Phase-19-Field-Inventory.md) | Python + SF data | 18 | ✅ 2026-11-30 |
+| 20 | Bundles with ramped children: [doc](phases/Phase-20-Ramped-Bundle-Design.md) | Python | 19 | ◐ operator console acceptance pending |
+| 21 | Partial subscription terms (A4/A5) | Python | 19 | ⛔ reverted (D-109) |
+| 22 | **Contract migration** design baseline (review of v4 design, D-110…D-118): [doc](phases/Phase-22-Contract-Migration-Design.md) | Design | 19 | ◐ 2026-12-03 draft for review |
+| 23 | Contract: CPQ contract fixtures + read-only profile: [doc](phases/Phase-23-Contract-Fixtures.md) | SF data | 22 | ✅ 2026-12-03 (12 fixtures, verify 16/16) |
+| 24 | Contract: native spike (initial-sale order, assetization, bundle, backdated ARC) | Org spike | 23 | ☐ |
+| 25 | Contract: tracking metadata, Apex controller + dispatch, quote guards | SF metadata + Apex | 24 | ☐ |
+| 26 | Contract: endpoint, discovery, scope, validation (read-only) | Python | 25 | ☐ |
+| 27 | Contract: plan, journal, Draft order loader | Python | 26 | ☐ |
+| 28 | Contract: activation, assetization, reconciliation, E2E | Python | 27 | ☐ |
+| 29 | Contract: bundles + LWC Contracts tab (first release) | Python + LWC | 28 | ☐ |
+| 30 | Contract: amendment / cancel replay via ARC (if 24c GO) | Python | 29 | ☐ |
 
 Status legend: ☐ not started · ◐ in progress · ✅ done (all exit tests pass) · ⛔ blocked · ⏸ parked (built, decision deferred)
 
@@ -398,5 +411,7 @@ Idempotency: a Redis `SETNX` on `batchId` stores the `requestId`, and a repeat r
 
 ## 5. Out of scope (unchanged from spec §2 / §13)
 Orders, Contracts, Assets, renewals, amendments, MDQ/multi-year, bundles (`QuoteLineRelationship`), attributes, product creation, and Platform Event push to the LWC.
+
+**Contracts, Orders and Assets** were moved in scope on 2026-12-03 as the contract migration track (Phases 22–30, [design](phases/Phase-22-Contract-Migration-Design.md), D-110…D-118). Subsequent renewals, billing and opportunity-contracted records stay out.
 
 **RLM repricing** was moved in scope on 2026-11-26: research and tests in [Phase 14](phases/Phase-14-Reprice-Research.md), with the implementation design to be agreed (D-74…D-82).
