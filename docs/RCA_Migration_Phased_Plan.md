@@ -41,7 +41,7 @@ This file is the execution and tracking plan. The spec stays the source of truth
 | 26 | Contract: endpoint, discovery, scope, validation: [doc](phases/Phase-26-28-Contract-Pipeline.md) | Python | 25 | ✅ 2026-12-03 |
 | 27 | Contract: plan + Draft order loader (legacy keys instead of a journal): [doc](phases/Phase-26-28-Contract-Pipeline.md) | Python | 26 | ✅ 2026-12-03 |
 | 28 | Contract: activation, assets, price check, E2E: [doc](phases/Phase-26-28-Contract-Pipeline.md) | Python | 27 | ✅ 2026-12-03 (6 migrated, 3 blocked) |
-| 29 | Contract: bundles + LWC Contracts tab (first release) | Python + LWC | 28 | ☐ |
+| 29 | Contract: LWC Contracts tab (bundles done in 26-28) — first release: [doc](phases/Phase-29-Contracts-Tab.md) | LWC | 28 | ✅ 2026-12-03 deployed; browser click-through pending |
 | 30 | Contract: amendment / cancel replay via ARC (if 24c GO) | Python | 29 | ☐ |
 
 Status legend: ☐ not started · ◐ in progress · ✅ done (all exit tests pass) · ⛔ blocked · ⏸ parked (built, decision deferred)

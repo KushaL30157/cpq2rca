@@ -1,6 +1,7 @@
 // Migration Console: basic version (DECISIONS D-44). "Delete migrated quote" comes later (B3).
 // Phase 16: after the migration the service reprices the batch; polling continues until the reprice is done.
 // Phase 17: "Reprice Selected" (a batch of Type Reprice) and the Migration / Reprice Status filters.
+// Phase 29: this component is the Quotes tab; the Contracts tab is c-contract-migration-panel (no shared state).
 import { LightningElement, wire } from 'lwc';
 import { ShowToastEvent } from 'lightning/platformShowToastEvent';
 import { refreshApex } from '@salesforce/apex';

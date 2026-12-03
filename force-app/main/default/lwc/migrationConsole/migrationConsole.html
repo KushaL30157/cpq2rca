@@ -1,6 +1,8 @@
 <template>
     <lightning-card title="CPQ → RCA Migration Console" icon-name="standard:quotes">
-        <div slot="actions">
+        <lightning-tabset>
+        <lightning-tab label="Quotes" value="quotes">
+        <div class="slds-p-horizontal_small slds-m-bottom_small slds-text-align_right">
             <lightning-button label="Refresh" onclick={handleRefresh} class="slds-m-left_x-small"></lightning-button>
             <lightning-button variant="brand" label="Migrate Selected" onclick={handleMigrate} disabled={migrateDisabled} class="slds-m-left_x-small"></lightning-button>
             <lightning-button variant="brand-outline" label="Reprice Selected" onclick={handleReprice} disabled={migrateDisabled} class="slds-m-left_x-small"></lightning-button>
@@ -55,5 +57,10 @@
                 </div>
             </div>
         </template>
+        </lightning-tab>
+        <lightning-tab label="Contracts" value="contracts">
+            <c-contract-migration-panel></c-contract-migration-panel>
+        </lightning-tab>
+        </lightning-tabset>
     </lightning-card>
 </template>
