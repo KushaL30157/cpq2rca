@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Amount_Variance__c</fullName>
+    <description>Contract migration (D-135): total RCA minus CPQ amount over the replayed amendment lines. RCA prorates by day, CPQ by month; each line must be within the tolerance (CONTRACT_AMOUNT_TOLERANCE_PCT). Details in Mapping_Snapshot__c (amountVariances).</description>
+    <label>Amount Variance</label>
+    <precision>16</precision>
+    <required>false</required>
+    <scale>2</scale>
+    <trackTrending>false</trackTrending>
+    <type>Number</type>
+</CustomField>

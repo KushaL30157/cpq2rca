@@ -23,15 +23,13 @@ def validate(d: Discovery) -> list[Blocker]:
         return [(codes.DISCOVERY_INCOMPLETE, f"Original order #{original['OrderNumber']} is not Activated")]
 
     blockers: list[Blocker] = []
-    committed = [o for o in d.amendment_orders if o["Status"] == "Activated"]
-    if committed:
-        blockers.append((codes.HAS_AMENDMENTS, "Committed amendment order(s) " + ", ".join(f"#{o['OrderNumber']}" for o in committed)
-                         + "; amendment replay comes in Phase 30 (D-111)"))
+    # Phase 30: committed amendments are replayed (D-110/D-136); app/contracts/lineage.py validates them.
     order_ids = {original["Id"]} | {o["Id"] for o in d.amendment_orders}
+    numbers = {original["Id"]: original["OrderNumber"], **{o["Id"]: o["OrderNumber"] for o in d.amendment_orders}}
     for line in d.lines:
         owner = line.get("SBQQ__Contract__c")
-        if line["OrderId"] == original["Id"] and owner and owner != d.contract_id:
-            blockers.append((codes.SHARED_ORDER, f"Order #{original['OrderNumber']} also has a line of contract {owner}"))
+        if line["OrderId"] in order_ids and owner and owner != d.contract_id:
+            blockers.append((codes.SHARED_ORDER, f"Order #{numbers[line['OrderId']]} also has a line of contract {owner}"))
             break
     stray = [line["Id"] for line in d.lines if line["OrderId"] not in order_ids]
     if stray:

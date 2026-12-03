@@ -4,6 +4,11 @@
     <!-- Phase 1: fields on standard objects -->
     <fieldPermissions>
         <editable>true</editable>
+        <field>Migration_Job__c.Amount_Variance__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
         <field>Contract.Legacy_CPQ_Contract__c</field>
         <readable>true</readable>
     </fieldPermissions>

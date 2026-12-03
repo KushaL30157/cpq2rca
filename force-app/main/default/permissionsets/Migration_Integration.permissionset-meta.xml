@@ -111,6 +111,7 @@
     <fieldPermissions><editable>true</editable><field>Migration_Job__c.Stage__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Migration_Job__c.Order_Count__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Migration_Job__c.Asset_Count__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Job__c.Amount_Variance__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Migration_Job__c.Bulk_Job_Ids__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Migration_Job__c.Mapping_Snapshot__c</field><readable>true</readable></fieldPermissions>
     <!-- ===== Object permissions ===== -->

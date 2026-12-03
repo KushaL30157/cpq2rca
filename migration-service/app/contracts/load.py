@@ -13,7 +13,7 @@ from decimal import Decimal
 from typing import Callable
 
 from app.contracts import codes
-from app.contracts.plan import ContractPlan
+from app.contracts.plan import AmendmentPlan, ContractPlan
 from app.contracts.soql import lit, query_in
 from app.sf import rest
 from app.sf.auth import SalesforceClient
@@ -46,7 +46,7 @@ class Timing:
 
 
 def load(sf: SalesforceClient, plan: ContractPlan, stage: Callable[[str], None] = lambda s: None,
-         timing: Timing = Timing()) -> LoadResult:
+         timing: Timing = Timing(), mark_source: bool = True) -> LoadResult:
     source_contract = plan.contract["Legacy_CPQ_Contract__c"]
     stage("Contract")
     contract = _find_one(sf, "Contract", "Id, Status", "Legacy_CPQ_Contract__c", source_contract)
@@ -59,6 +59,8 @@ def load(sf: SalesforceClient, plan: ContractPlan, stage: Callable[[str], None] 
     order = _find_one(sf, "Order", "Id, Status, CalculationStatus", "Legacy_CPQ_Order__c", plan.order["Legacy_CPQ_Order__c"])
     order_id = order["Id"] if order else _create(sf, "Order", {**plan.order, "ContractId": contract_id})
     if not order or order["Status"] != "Activated":
+        if order:   # resume: the plan may carry a header value an earlier attempt lacked (e.g. the default bill-to, D-138)
+            _patch(sf, "Order", order_id, {"BillToContactId": plan.order.get("BillToContactId")}, codes.SF_WRITE_REJECTED)
         _ensure_usage(sf, order_id)
         action = rest.query(sf, f"SELECT Id FROM OrderAction WHERE OrderId = '{lit(order_id)}' AND Type = 'Add'")
         action_id = action[0]["Id"] if action else _create(sf, "OrderAction", {"OrderId": order_id, "Type": "Add"})
@@ -74,9 +76,147 @@ def load(sf: SalesforceClient, plan: ContractPlan, stage: Callable[[str], None] 
 
     stage("Assets")
     assets = _wait_for_assets(sf, plan, items, timing)
+    if mark_source:
+        mark(sf, source_contract, contract_id, stage)
+    return LoadResult(contract_id, order_id, assets)
+
+
+def mark(sf: SalesforceClient, source_contract: str, contract_id: str, stage: Callable[[str], None] = lambda s: None) -> None:
     stage("Marker")
     _patch(sf, "Contract", source_contract, {"Migrated_To_RCA_Contract__c": contract_id}, codes.SF_WRITE_REJECTED)
-    return LoadResult(contract_id, order_id, assets)
+
+
+# ---------- Phase 30: amendment / cancellation / net-new replay ----------
+
+ACTION_TYPE = {"amend": "Amend", "cancel": "Cancel", "nochange": "No Change", "add": "Add"}
+
+
+@dataclass
+class AmendmentResult:
+    order_id: str
+    new_assets: dict[str, str] = field(default_factory=dict)     # CPQ line Id of an added product -> new RCA asset
+    variances: list[dict] = field(default_factory=list)          # [{code, cpq, rca, diff}] lines whose RCA amount differs
+
+
+def load_amendment(sf: SalesforceClient, plan: AmendmentPlan, contract_id: str, assets: dict[str, str],
+                   tolerance_pct: float, timing: Timing = Timing()) -> AmendmentResult:
+    """One CPQ amendment order -> one backdated RCA change order (Phase 30a gates G1-G5), resumable by legacy keys.
+    assets: entitlement root CPQ line -> RCA asset (from the initial sale and earlier amendments)."""
+    key = plan.order["Legacy_CPQ_Order__c"]
+    order = _find_one(sf, "Order", "Id, Status", "Legacy_CPQ_Order__c", key)
+    order_id = order["Id"] if order else _create(sf, "Order", {**plan.order, "ContractId": contract_id})
+    if not order or order["Status"] != "Activated":
+        _ensure_usage(sf, order_id)
+        items = _ensure_change_lines(sf, plan, order_id, assets)
+        _ensure_relationships(sf, plan, items)                    # same shape as the initial sale (parent -> child)
+        _price(sf, order_id, timing)
+        variances = _check_tolerance(sf, plan, items, tolerance_pct)
+        _patch(sf, "Order", order_id, {"Status": "Activated"}, codes.ACTIVATION_FAILED)
+    else:
+        items = _change_lines(sf, order_id)
+        variances = _check_tolerance(sf, plan, items, None)
+    new_assets = _wait_for_changes(sf, plan, items, assets, timing)
+    return AmendmentResult(order_id, new_assets, variances)
+
+
+def _change_lines(sf: SalesforceClient, order_id: str) -> dict[str, str]:
+    """Plan source key -> order line Id. Legacy-keyed lines map by key; 'No Change' bundle parents by their source asset."""
+    rows = rest.query(sf, "SELECT Id, Legacy_CPQ_Order_Item__c, OrderAction.Type, OrderAction.SourceAssetId FROM OrderItem "
+                          f"WHERE OrderId = '{lit(order_id)}'")
+    out = {}
+    for r in rows:
+        if r.get("Legacy_CPQ_Order_Item__c"):
+            out[r["Legacy_CPQ_Order_Item__c"]] = r["Id"]
+        elif (r.get("OrderAction") or {}).get("Type") == "No Change":
+            out[f"asset:{r['OrderAction']['SourceAssetId']}"] = r["Id"]
+    return out
+
+
+def _ensure_change_lines(sf: SalesforceClient, plan: AmendmentPlan, order_id: str, assets: dict[str, str]) -> dict[str, str]:
+    existing = _change_lines(sf, order_id)
+    actions = rest.query(sf, f"SELECT Id, Type, SourceAssetId FROM OrderAction WHERE OrderId = '{lit(order_id)}'")
+    by_asset = {(a["Type"], a.get("SourceAssetId")): a["Id"] for a in actions}
+    items: dict[str, str] = {}
+    to_create, sources = [], []
+    for ln in plan.lines:
+        asset = None if ln["kind"] == "add" else assets.get(ln["root"])
+        if ln["kind"] != "add" and not asset:
+            raise LoadError(codes.LINEAGE_CONFLICT, f"{ln['code']}: no migrated RCA asset for entitlement {ln['root']}")
+        found = existing.get(f"asset:{asset}" if ln["kind"] == "nochange" else ln["source"])
+        if found:
+            items[ln["source"]] = found
+            continue
+        action_type = ACTION_TYPE[ln["kind"]]
+        action = by_asset.get((action_type, asset))
+        if not action:
+            body = {"OrderId": order_id, "Type": action_type}
+            if asset:
+                body["SourceAssetId"] = asset
+            action = by_asset[(action_type, asset)] = _create(sf, "OrderAction", body)
+        record = {**ln["record"], "OrderId": order_id, "OrderActionId": action}
+        if ln["kind"] == "nochange":
+            record.pop("Legacy_CPQ_Order_Item__c", None)
+        to_create.append(record)
+        sources.append(ln["source"])
+    for start in range(0, len(to_create), rest.BATCH):
+        ids = _create_many(sf, "OrderItem", to_create[start:start + rest.BATCH])
+        items.update(dict(zip(sources[start:start + rest.BATCH], ids)))
+    return items
+
+
+def _check_tolerance(sf: SalesforceClient, plan: AmendmentPlan, items: dict[str, str], tolerance_pct: float | None) -> list[dict]:
+    """D-135: RCA prorates by day, CPQ by month. Record every difference; block (order stays Draft) beyond the tolerance.
+    tolerance_pct None = only record (the order is already activated)."""
+    rows = {r["Id"]: r for r in query_in(sf, "SELECT Id, TotalLineAmount FROM OrderItem WHERE Id IN {ids}", items.values())}
+    variances, too_far = [], []
+    for ln in plan.lines:
+        if ln["expectedTotal"] is None:
+            continue
+        rca = Decimal(str(rows[items[ln["source"]]].get("TotalLineAmount") or 0)).quantize(Decimal("0.01"))
+        cpq = ln["expectedTotal"].quantize(Decimal("0.01"))
+        diff = rca - cpq
+        if diff:
+            variances.append({"code": ln["code"], "kind": ln["kind"], "cpq": str(cpq), "rca": str(rca), "diff": str(diff)})
+        if tolerance_pct is not None and abs(diff) > max(abs(cpq) * Decimal(str(tolerance_pct)) / 100, Decimal("0.01")):
+            too_far.append(f"{ln['code']} ({ln['kind']}): CPQ {cpq} vs RCA {rca}")
+    if too_far:
+        raise LoadError(codes.PRICE_MISMATCH, "; ".join(too_far) + f" (beyond {tolerance_pct}% tolerance; order left in Draft)")
+    return variances
+
+
+def _wait_for_changes(sf: SalesforceClient, plan: AmendmentPlan, items: dict[str, str], assets: dict[str, str],
+                      timing: Timing) -> dict[str, str]:
+    """Waits until every amend / cancel / add line has its asset action. Cancellations reference the line's
+    OrderItemDetail, not the line (Phase 30a G3)."""
+    watched = {ln["source"]: items[ln["source"]] for ln in plan.lines if ln["kind"] != "nochange"}
+    deadline = time.monotonic() + timing.assets_s
+    while True:
+        details = query_in(sf, "SELECT Id, OrderItemId FROM OrderItemDetail WHERE OrderItemId IN {ids}", watched.values())
+        refs = {d["Id"]: d["OrderItemId"] for d in details}
+        sources = query_in(sf, "SELECT ReferenceEntityItemId, AssetAction.AssetId, AssetAction.Type FROM AssetActionSource "
+                               "WHERE ReferenceEntityItemId IN {ids}", list(watched.values()) + list(refs))
+        seen: dict[str, set[str]] = {}
+        for s in sources:
+            item = refs.get(s["ReferenceEntityItemId"], s["ReferenceEntityItemId"])
+            seen.setdefault(item, set()).add((s.get("AssetAction") or {}).get("AssetId"))
+        if all(item in seen for item in watched.values()):
+            break
+        if time.monotonic() > deadline:
+            raise LoadError(codes.ASSETIZATION_TIMEOUT, f"{len(seen)} of {len(watched)} change lines assetized after "
+                            f"{timing.assets_s:.0f} s; the order is activated - retry to resume")
+        time.sleep(timing.poll_s)
+    new_assets = {}
+    for ln in plan.lines:
+        if ln["kind"] == "nochange":
+            continue
+        found = seen[items[ln["source"]]]
+        if ln["kind"] == "add":
+            if len(found) != 1:
+                raise LoadError(codes.ASSET_CORRELATION_AMBIGUOUS, f"{ln['code']}: {len(found)} generated assets")
+            new_assets[ln["root"]] = next(iter(found))
+        elif assets.get(ln["root"]) not in found:
+            raise LoadError(codes.ASSET_CORRELATION_AMBIGUOUS, f"{ln['code']}: the change landed on {found}, not on {assets.get(ln['root'])}")
+    return new_assets
 
 
 # ---------- steps ----------

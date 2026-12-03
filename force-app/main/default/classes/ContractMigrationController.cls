@@ -129,7 +129,7 @@ public with sharing class ContractMigrationController {
                           Completed_At__c, Service_Request_Id__c, Dispatch_Response__c
                    FROM Migration_Batch__c WHERE Id = :batchId];
         s.jobs = [SELECT Id, Name, CPQ_Contract__c, CPQ_Contract__r.ContractNumber, RCA_Contract__c, RCA_Contract__r.ContractNumber,
-                         Status__c, Stage__c, Error_Code__c, Error_Message__c, Attempt__c, Order_Count__c, Asset_Count__c,
+                         Status__c, Stage__c, Error_Code__c, Error_Message__c, Attempt__c, Order_Count__c, Asset_Count__c, Amount_Variance__c,
                          Started_At__c, Completed_At__c
                   FROM Migration_Job__c WHERE Migration_Batch__c = :batchId ORDER BY Name];
         return s;

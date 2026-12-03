@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     contract_migration_enabled: bool = False
     contract_fixture_ids: set[str] = Field(default_factory=set)
     expected_org_id: str = "00DdN000012SXAg"
+    contract_default_bill_to_contact_id: str = ""  # used when neither the CPQ order nor its quote has a contact (D-138)
+    contract_amount_tolerance_pct: float = 1.0    # D-135: RCA (day-prorated) vs CPQ (month-prorated) amendment amounts
 
     # Reprice after each batch (Phase 15): Place Sales Transaction, Force pricing, configuration skipped (D-77/D-78)
     reprice_enabled: bool = True

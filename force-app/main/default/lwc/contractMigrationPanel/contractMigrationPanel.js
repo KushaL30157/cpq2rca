@@ -36,7 +36,9 @@ const JOB_COLUMNS = [
     { label: 'Reason', fieldName: 'Error_Code__c' },
     { label: 'Message', fieldName: 'Error_Message__c', wrapText: true },
     { label: 'RCA Contract', fieldName: 'rcaUrl', type: 'url', typeAttributes: { label: { fieldName: 'rcaNumber' }, target: '_blank' } },
+    { label: 'Orders', fieldName: 'Order_Count__c', type: 'number' },
     { label: 'Assets', fieldName: 'Asset_Count__c', type: 'number' },
+    { label: 'Amount Variance', fieldName: 'Amount_Variance__c', type: 'number', typeAttributes: { minimumFractionDigits: 2 } },
     { label: 'Attempt', fieldName: 'Attempt__c', type: 'number' }
 ];
 

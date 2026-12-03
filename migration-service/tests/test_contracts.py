@@ -58,12 +58,14 @@ def catalog(**extra):
     return cat
 
 
-def test_contract_00000100_blocks_on_its_amendment():
+def test_contract_00000100_is_no_longer_blocked_by_its_amendment():
+    """Phase 30: committed amendments are replayed (lineage.py), not blocked."""
     lines = [line("I1", "SUB", 1, 100, 100), line("I2", "ONE", 1, 500, 500, end=None, contract_id=None, sub=None),
-             line("I3", "SUB", 4, 100, 400, order_id="801O2", SBQQ__RevisedOrderProduct__c="I1")]
+             line("I3", "SUB", 4, 100, 400, order_id="801O2", SBQQ__RevisedOrderProduct__c="I1",
+                  SBQQ__ContractAction__c="Quantity Increase")]
     subs = [{"Name": "SUB-0", "SBQQ__OrderProduct__c": "I1"}, {"Name": "SUB-1", "SBQQ__OrderProduct__c": "I3"}]
     d = discovery(lines, subs, amendments=[order("801O2", "a0zQ2", "103")])
-    assert [b[0] for b in validate(d)] == [codes.HAS_AMENDMENTS]
+    assert validate(d) == []
 
 
 def test_initial_sale_plan_keeps_cpq_amounts_and_includes_one_time_line_d118():
@@ -180,3 +182,12 @@ def test_lit_escapes_without_quotes():
     from app.contracts.soql import lit
     assert lit("800dN00000WjcjRQAR") == "800dN00000WjcjRQAR"
     assert lit("a'b") == "a\\'b"
+
+
+def test_bill_to_falls_back_to_the_configured_default_or_blocks_d138():
+    d = discovery([line("I1", "SUB", 5, 100, 500)], [{"Name": "S", "SBQQ__OrderProduct__c": "I1"}])
+    d.primary_contact = None
+    plan, blockers = build_plan(d, catalog())
+    assert plan is None and blockers[0][0] == codes.MISSING_BILL_TO_CONTACT
+    plan, blockers = build_plan(d, catalog(), default_bill_to="003DEFAULT")
+    assert blockers == [] and plan.order["BillToContactId"] == "003DEFAULT"

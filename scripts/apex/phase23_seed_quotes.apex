@@ -51,7 +51,9 @@ Map<String, Date> fixtures = new Map<String, Date>{
     'K01 ANNUAL' => y26, 'K02 MONTHLY' => y26, 'K03 ONETIME' => y26, 'K04 MIXED' => y26,
     'K05 BUNDLE-MIXED' => y26, 'K06 BUNDLE-NESTED' => y26,
     'K07 AMEND-UP' => y26, 'K08 AMEND-DOWN' => y26, 'K09 AMEND-NEW' => y26, 'K10 CANCEL' => y26,
-    'K11 RENEWAL' => Date.newInstance(2025, 12, 1), 'K12 SHARED' => y26
+    'K11 RENEWAL' => Date.newInstance(2025, 12, 1), 'K12 SHARED' => y26,
+    // Phase 30 fixtures: bundle amendment, and two amendments in sequence (amended by phase30_changes.apex)
+    'K13 BUNDLE-AMEND' => y26, 'K14 MULTI-AMEND' => y26
 };
 Set<String> done = new Set<String>();
 for (SBQQ__Quote__c q : [SELECT SBQQ__BillingName__c FROM SBQQ__Quote__c WHERE SBQQ__Account__c = :acc AND SBQQ__BillingName__c LIKE 'MIGTEST P23 K%']) {
@@ -87,7 +89,7 @@ for (String k : quotes.keySet()) {
         top.add(sub(q, pbe.get('P-CPQ-SUB'), 5, null, 1, start, 12));
         top.add(one(q, pbe.get('P-CPQ-ONE'), 1, 2));
     }
-    if (k == 'K07 AMEND-UP' || k == 'K08 AMEND-DOWN') { top.add(sub(q, pbe.get('P-CPQ-SUB'), 10, null, 1, start, 12)); }
+    if (k == 'K07 AMEND-UP' || k == 'K08 AMEND-DOWN' || k == 'K14 MULTI-AMEND') { top.add(sub(q, pbe.get('P-CPQ-SUB'), 10, null, 1, start, 12)); }
     if (k == 'K09 AMEND-NEW') { top.add(sub(q, pbe.get('P-CPQ-SUB'), 5, null, 1, start, 12)); }
     if (k == 'K11 RENEWAL') { top.add(sub(q, pbe.get('P-CPQ-SUB'), 3, null, 1, start, 12)); }
     if (k == 'K12 SHARED') {
@@ -95,7 +97,7 @@ for (String k : quotes.keySet()) {
         top.add(sub(q, pbe.get('P-CPQ-SUB'), 2, null, 1, start, 12));
         top.add(sub(q, pbe.get('MIG19C-SUB'), 2, null, 2, start, 6));
     }
-    if (k == 'K05 BUNDLE-MIXED') {
+    if (k == 'K05 BUNDLE-MIXED' || k == 'K13 BUNDLE-AMEND') {
         SBQQ__QuoteLine__c p = sub(q, pbe.get('MIG23-SUITE'), 1, null, 1, start, 12);
         p.SBQQ__Bundle__c = true;
         parents.put(k, p);
@@ -112,9 +114,10 @@ insert parents.values();
 
 List<SBQQ__QuoteLine__c> level1 = new List<SBQQ__QuoteLine__c>();
 SBQQ__QuoteLine__c controller;
-if (parents.containsKey('K05 BUNDLE-MIXED')) {
-    SBQQ__QuoteLine__c p = parents.get('K05 BUNDLE-MIXED');
-    Date start = fixtures.get('K05 BUNDLE-MIXED');
+for (String k : new List<String>{ 'K05 BUNDLE-MIXED', 'K13 BUNDLE-AMEND' }) {
+    if (!parents.containsKey(k)) { continue; }
+    SBQQ__QuoteLine__c p = parents.get(k);
+    Date start = fixtures.get(k);
     level1.add(child(sub(p.SBQQ__Quote__c, pbe.get('MIG23-LIC'), 5, null, 2, start, 12), p.Id, option.get('MIG23-SUITE>MIG23-LIC'), 1, false));
     level1.add(child(one(p.SBQQ__Quote__c, pbe.get('MIG23-DEV'), 1, 3), p.Id, option.get('MIG23-SUITE>MIG23-DEV'), 1, false));
 }

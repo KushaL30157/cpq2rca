@@ -18,3 +18,7 @@ ACTIVATION_FAILED = "ACTIVATION_FAILED"
 ASSETIZATION_TIMEOUT = "ASSETIZATION_TIMEOUT"          # outcome unknown: the retry resumes from the activated order
 ASSET_CORRELATION_AMBIGUOUS = "ASSET_CORRELATION_AMBIGUOUS"
 UNEXPECTED = "UNEXPECTED"
+UNSUPPORTED_CONTRACT_ACTION = "UNSUPPORTED_CONTRACT_ACTION"     # Phase 30: swap / upgrade / unknown CPQ contract action
+AMENDMENT_ON_ONE_TIME = "AMENDMENT_ON_ONE_TIME"                 # Phase 30: quantity change of a one-time asset
+RECONCILE_MISMATCH = "RECONCILE_MISMATCH"                       # Phase 30: RCA asset timeline differs from CPQ
+MISSING_BILL_TO_CONTACT = "MISSING_BILL_TO_CONTACT"             # RCA needs a bill-to contact to activate an order (D-138)

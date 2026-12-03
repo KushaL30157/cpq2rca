@@ -49,6 +49,8 @@ def main() -> None:
     parser.add_argument("--max-rounds", type=int, default=90)
     parser.add_argument("--idle-rounds", type=int, default=6)
     parser.add_argument("--wait", type=int, default=15)
+    parser.add_argument("--changes", nargs="+", default=["phase23_changes.apex"],
+                        help="change scripts run when advance is idle (Phase 30: phase30_changes.apex)")
     args = parser.parse_args()
     if not SF:
         raise SystemExit("sf CLI not found on PATH")
@@ -59,9 +61,9 @@ def main() -> None:
     for round_no in range(1, args.max_rounds + 1):
         message = run_apex("phase23_advance.apex", "P23 ADVANCE")
         if "step=idle" in message:
-            changes = run_apex("phase23_changes.apex", "P23 CHANGES")
-            message = f"{message} ; {changes}"
-            idle = idle + 1 if "action=idle" in changes else 0
+            results = [run_apex(name, "CHANGES action=") for name in args.changes]
+            message = f"{message} ; {' ; '.join(results)}"
+            idle = idle + 1 if all("action=idle" in r for r in results) else 0
         else:
             idle = 0
         print(f"[{datetime.now():%H:%M:%S}] round {round_no}: {message}", flush=True)
