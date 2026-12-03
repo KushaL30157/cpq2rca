@@ -11,12 +11,14 @@ from fastapi import BackgroundTasks, Depends, FastAPI, Form, Header, HTTPExcepti
 from fastapi.responses import JSONResponse
 
 from app.api.idempotency import IdempotencyStore
-from app.api.schemas import MigrationAccepted, MigrationRequest, RepriceAccepted, RepriceRequest, TokenResponse
+from app.api.schemas import (ContractMigrationRequest, MigrationAccepted, MigrationRequest, RepriceAccepted, RepriceRequest,
+                             TokenResponse)
 from app.core.config import get_settings
 from app.migration import reprice
 from app.migration.extract import soql_in
 from app.sf import rest
 from app.sf.auth import SalesforceClient
+from app.workers.contract_tasks import run_contract_batch
 from app.workers.tasks import reprice_key, run_batch, run_reprice
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -127,3 +129,24 @@ def create_reprice(body: RepriceRequest, background: BackgroundTasks, _client: s
                                     f"{len(body.jobIds)} job(s)" if body.jobIds else "") if t)
     log.info("accepted reprice of %s as request %s (key %s)", target, request_id, key)
     return RepriceAccepted(requestId=request_id, accepted=target)
+
+
+@app.post("/v1/contract-migrations", status_code=status.HTTP_202_ACCEPTED, response_model=MigrationAccepted)
+def create_contract_migration(body: ContractMigrationRequest, background: BackgroundTasks,
+                              _client: str = Depends(require_token), store: IdempotencyStore = Depends(get_store)):
+    """Phase 26: migrate CPQ contracts (one job each). Same 202 / 409 contract as /v1/migrations; never reprices."""
+    s = get_settings()
+    if not s.contract_migration_enabled:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Contract migration is not enabled on this service")
+    if body.orgId[:15] != s.expected_org_id[:15]:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Unexpected org")
+    allowed = {cid[:15] for cid in s.contract_fixture_ids}
+    if allowed and any(job.cpqContractId[:15] not in allowed for job in body.jobs):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This service accepts only the allowlisted contract fixtures")
+    request_id = str(uuid.uuid4())
+    original = store.claim(body.batchId, request_id)
+    if original is not None:
+        return JSONResponse(status_code=status.HTTP_409_CONFLICT, content={"requestId": original, "accepted": 0})
+    background.add_task(run_contract_batch, body, request_id)
+    log.info("accepted contract batch %s (%d jobs) as request %s", body.batchId, len(body.jobs), request_id)
+    return MigrationAccepted(requestId=request_id, accepted=len(body.jobs))

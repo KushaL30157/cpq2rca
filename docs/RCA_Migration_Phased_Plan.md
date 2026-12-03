@@ -38,9 +38,9 @@ This file is the execution and tracking plan. The spec stays the source of truth
 | 23 | Contract: CPQ contract fixtures + read-only profile: [doc](phases/Phase-23-Contract-Fixtures.md) | SF data | 22 | ✅ 2026-12-03 (12 fixtures, verify 16/16) |
 | 24 | Contract: native spike (initial-sale order, assetization, bundle, backdated ARC): [doc](phases/Phase-24-Native-Spike.md) | Org spike | 23 | ✅ 2026-12-03 (24a/24b READY; 24c open → Phase 30) |
 | 25 | Contract: tracking metadata, Apex controller + dispatch, quote guards: [doc](phases/Phase-25-Contract-Metadata-Apex.md) | SF metadata + Apex | 24 | ✅ 2026-12-03 (34/34 Apex tests) |
-| 26 | Contract: endpoint, discovery, scope, validation (read-only) | Python | 25 | ☐ |
-| 27 | Contract: plan, journal, Draft order loader | Python | 26 | ☐ |
-| 28 | Contract: activation, assetization, reconciliation, E2E | Python | 27 | ☐ |
+| 26 | Contract: endpoint, discovery, scope, validation: [doc](phases/Phase-26-28-Contract-Pipeline.md) | Python | 25 | ✅ 2026-12-03 |
+| 27 | Contract: plan + Draft order loader (legacy keys instead of a journal): [doc](phases/Phase-26-28-Contract-Pipeline.md) | Python | 26 | ✅ 2026-12-03 |
+| 28 | Contract: activation, assets, price check, E2E: [doc](phases/Phase-26-28-Contract-Pipeline.md) | Python | 27 | ✅ 2026-12-03 (6 migrated, 3 blocked) |
 | 29 | Contract: bundles + LWC Contracts tab (first release) | Python + LWC | 28 | ☐ |
 | 30 | Contract: amendment / cancel replay via ARC (if 24c GO) | Python | 29 | ☐ |
 

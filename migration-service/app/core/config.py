@@ -41,6 +41,12 @@ class Settings(BaseSettings):
     phase19_unconfigured_product_ids: set[str] = Field(default_factory=set)
     phase19_attribute_mappings: dict[str, dict[str, QuoteAttributeMapping]] = Field(default_factory=dict)
 
+    # Contract migration (Phases 26-28). Off unless enabled in .env. The fixture allowlist (CPQ Contract Ids, 15 or 18 chars)
+    # limits which contracts the endpoint accepts; empty = any contract in the expected org.
+    contract_migration_enabled: bool = False
+    contract_fixture_ids: set[str] = Field(default_factory=set)
+    expected_org_id: str = "00DdN000012SXAg"
+
     # Reprice after each batch (Phase 15): Place Sales Transaction, Force pricing, configuration skipped (D-77/D-78)
     reprice_enabled: bool = True
     reprice_concurrency: int = 5          # quotes repriced in parallel (no Opportunity grouping, D-89)
