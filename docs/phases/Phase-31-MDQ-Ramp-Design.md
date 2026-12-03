@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | **Design for review** · 2026-12-03. Nothing built yet |
+| Status | ✅ Done (2026-12-03). Annual MDQ, MDQ with other lines and several series migrate; ramped bundles blocked after gate G3 (D-143); results in §11 |
 | Target | `cpq2rca` only, API v68.0, branch `contract-migration` |
 | Decisions | D-140 … D-142 in the [decision log](../DECISIONS.md) |
 | Builds on | Phases 26–30 pipeline ([26–28](Phase-26-28-Contract-Pipeline.md), [30](Phase-30-Amendment-Replay.md)); quote ramps from [Phase 19](Phase-19-Quote-Migration-Design.md) / [Phase 20](Phase-20-Ramped-Bundle-Design.md) |
@@ -145,3 +145,36 @@ Same approach as Phase 23: real CPQ quotes on account `MIGTEST Phase 23`, priced
 | Gates G1 (G2), G3 | 1–2 h | **Stop and report if G1 and G2 both fail** |
 | Build, tests, dry run | 3–4 h | — |
 | Live batch, doc results, commit | about 1 h | — |
+
+
+## 11. Results (2026-12-03)
+
+**Gates**
+
+| Gate | Result |
+|---|---|
+| G1 Direct ramp order (M01) | **GO.** The order had 3 lines with one `RampIdentifier`; Force pricing kept 1000 / 1650 / 2400; activation and assetization gave **one asset** with periods *Year 1/2/3* = 10 / 15 / 20 |
+| G2 Fallback | Not needed for annual MDQ |
+| G3 Ramped bundle (M05) | **NO-GO on the direct route.** Activation fails with "You can't ramp products that aren't rampable" on the bundle parent: a bundle can't have `CanRamp`, because RCA only allows ramp segments on simple products. Ramped bundles are blocked with `RAMPED_BUNDLE_NOT_SUPPORTED` before any write (your decision, D-143). The D-140 quote fallback (Phase 20 group ramp, then `createOrderFromQuote`) is backlog B33; `plan.py` keeps the per-year shape, and it is unit-tested |
+
+**Live batches** (`a1MdN000007x15hUAA`, `a1MdN000007x1s5UAA`, retry `a1MdN000007x2MjUAI`; every RCA amount equals CPQ and every timeline check passed)
+
+| CPQ | Fixture | RCA | Result |
+|---|---|---|---|
+| #00000157 | M01 3-year 10 @ 100, 15 @ 110, 20 @ 120 | #00000158 | 1 asset: 10 / 15 / 20; 1000 / 1650 / 2400 |
+| #00000159 | M02 3-year 10 each, 10 % off in year 2 | #00000164 | 1 asset: 10 / 10 / 10; 1000 / 900 / 1000 |
+| #00000160 | M03 2-year MDQ + 2-year subscription + one-time | #00000165 | 3 assets: MDQ 5 → 8; subscription 3 (100 / year × 2); one-time 1 |
+| #00000161 | M04 two series | #00000166 | 2 ramped assets: 4 → 6 and 7 → 9 |
+| #00000156 | M05 ramped bundle | — | Blocked `RAMPED_BUNDLE_NOT_SUPPORTED`. One leftover from the G3 attempt: an activated RCA contract and a Draft order, kept for B33 |
+| #00000162 | M07 MDQ + amendment | — | Blocked `MDQ_AMENDMENT_NOT_SUPPORTED`, no writes |
+| — | M06 partial last segment | — | **Not produced.** CPQ refuses to change a segmented order line's end date, and moving the order start made CPQ recompute full years. The quote is set aside as `VOID …`. The rule is covered offline (`test_segment_rules_d142_and_amendment_block_d141`) |
+
+**Built**
+- `discover.py`: order-line segment fields.
+- `validate.py`: `mdq_series`, the §5 rules, and the ramped-bundle block.
+- `plan.py`: ramp fields with deterministic `RDI` / `SEG` ids, `CanRamp` check, and the per-year bundle shape for B33.
+- `load.py`: ramp copies found again by `ramp:<RampIdentifier>:<SegmentName>`.
+- `reconcile.py`: one timeline per series, and adjacent equal-quantity periods merged.
+- `codes.py`: new reason codes.
+- Tests: `tests/test_contract_mdq.py` (93 offline tests pass).
+- Scripts: `scripts/apex/phase31_catalog.apex`, `phase31_seed_mdq.apex`, `phase31_changes.apex`, `scripts/phase31/watch_batch.py`. The seeding loop and dry run now cover every `MIGTEST P23 …` fixture.

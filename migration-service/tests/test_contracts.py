@@ -118,9 +118,10 @@ def test_unmapped_product_shared_order_renewal_origin_mdq_and_evergreen():
     assert codes.SHARED_ORDER in [b[0] for b in validate(shared)]
     renewal = discovery([], contract=contract(SBQQ__Quote__r={"SBQQ__Type__c": "Renewal"}))
     assert validate(renewal)[0][0] == codes.RENEWAL_ORIGIN_NOT_SUPPORTED
-    mdq = discovery([line("I1", "SUB", 1, 100, 100, SBQQ__QuoteLine__r={"SBQQ__SegmentIndex__c": 1})],
+    # Phase 31: MDQ is migrated now; a segment that isn't a whole year is blocked (D-142)
+    mdq = discovery([line("I1", "SUB", 1, 50, 50, end="2026-06-30", SBQQ__SegmentIndex__c=1, SBQQ__SegmentKey__c="K")],
                     [{"Name": "S", "SBQQ__OrderProduct__c": "I1"}])
-    assert codes.MDQ_NOT_SUPPORTED in [b[0] for b in validate(mdq)]
+    assert codes.MDQ_SEGMENT_NOT_SUPPORTED in [b[0] for b in validate(mdq)]
     evergreen = discovery([line("I1", "SUB", 1, 100, 100, end=None)], [{"Name": "S", "SBQQ__OrderProduct__c": "I1"}])
     assert codes.EVERGREEN_NOT_SUPPORTED in [b[0] for b in validate(evergreen)]
     orphan = discovery([line("I1", "SUB", 1, 100, 100)], [{"Name": "SUB-X", "SBQQ__OrderProduct__c": "IX"}])

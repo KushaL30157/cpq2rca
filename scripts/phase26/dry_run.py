@@ -14,7 +14,7 @@ from app.sf.auth import SalesforceClient  # noqa: E402
 
 sf = SalesforceClient()
 rows = rest.query(sf, "SELECT Id, ContractNumber, SBQQ__Quote__r.SBQQ__BillingName__c FROM Contract WHERE Account.Name = 'MIGTEST Phase 23' "
-                      "AND SBQQ__Quote__r.SBQQ__BillingName__c LIKE 'MIGTEST P23 K%' ORDER BY ContractNumber")
+                      "AND SBQQ__Quote__r.SBQQ__BillingName__c LIKE 'MIGTEST P23 %' ORDER BY ContractNumber")
 for c in rows:
     label = c["SBQQ__Quote__r"]["SBQQ__BillingName__c"].replace("MIGTEST P23 ", "")
     try:

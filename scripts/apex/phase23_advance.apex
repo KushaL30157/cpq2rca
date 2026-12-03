@@ -14,12 +14,12 @@ String step = 'idle';
 Integer n = 0;
 
 List<SBQQ__Quote__c> toOrder = [SELECT Id, SBQQ__BillingName__c FROM SBQQ__Quote__c WHERE SBQQ__Account__c = :acc
-    AND SBQQ__BillingName__c LIKE 'MIGTEST P23 K%' AND SBQQ__Primary__c = true AND SBQQ__Ordered__c = false
+    AND SBQQ__BillingName__c LIKE 'MIGTEST P23 %' AND SBQQ__Primary__c = true AND SBQQ__Ordered__c = false
     AND SBQQ__Uncalculated__c = false AND SBQQ__LineItemCount__c > 0];
 List<Order> drafts = [SELECT Id FROM Order WHERE AccountId = :acc AND Status = 'Draft'
-    AND SBQQ__Quote__r.SBQQ__BillingName__c LIKE 'MIGTEST P23 K%'];
+    AND SBQQ__Quote__r.SBQQ__BillingName__c LIKE 'MIGTEST P23 %'];
 List<Order> toContract = [SELECT Id FROM Order WHERE AccountId = :acc AND Status = 'Activated' AND SBQQ__Contracted__c = false
-    AND SBQQ__Quote__r.SBQQ__BillingName__c LIKE 'MIGTEST P23 K%'];
+    AND SBQQ__Quote__r.SBQQ__BillingName__c LIKE 'MIGTEST P23 %'];
 
 // CPQ dates a generated order TODAY (its default order start date), not the quote start. Before activation, copy the
 // quote dates onto the Draft order and its lines, as a user would edit the order (your decision, 2026-12-03).

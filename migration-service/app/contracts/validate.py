@@ -1,5 +1,7 @@
 """Pure validation of a Discovery against the first-release scope (D-116) and the discovery rules (Phase 22).
 Returns blockers [(code, message)]; any blocker stops the job before a single target write (D-115)."""
+from datetime import date, timedelta
+
 from app.contracts import codes
 from app.contracts.discover import Discovery
 
@@ -40,15 +42,67 @@ def validate(d: Discovery) -> list[Blocker]:
         blockers.append((codes.LINEAGE_CONFLICT, f"Subscriptions without a discovered order line: {', '.join(orphans[:5])}"))
     for line in d.lines_of(original["Id"]):
         code = (line.get("Product2") or {}).get("ProductCode")
-        if (line.get("SBQQ__QuoteLine__r") or {}).get("SBQQ__SegmentIndex__c") is not None:
-            blockers.append((codes.MDQ_NOT_SUPPORTED, f"Line {line['Id']} ({code}) is an MDQ segment"))
         if line.get("SBQQ__Subscription__c") and not line.get("EndDate"):
             blockers.append((codes.EVERGREEN_NOT_SUPPORTED, f"Line {line['Id']} ({code}) is a subscription without an end date"))
         if not line.get("Quantity") or line["Quantity"] <= 0:
             blockers.append((codes.UNRESOLVED_LINE, f"Line {line['Id']} ({code}) has quantity {line.get('Quantity')}"))
-    if any(s.get("SBQQ__SegmentIndex__c") is not None for s in d.subscriptions):
-        blockers.append((codes.MDQ_NOT_SUPPORTED, "Contract has segmented (MDQ) subscriptions"))
+    blockers += _mdq_rules(d)
     return _dedupe(blockers)
+
+
+def mdq_series(d: Discovery) -> dict[str, list[dict]]:
+    """Phase 31: the original order's MDQ segment lines grouped by SBQQ__SegmentKey__c, each ordered by segment index."""
+    series: dict[str, list[dict]] = {}
+    for line in d.lines_of(d.original_order["Id"]):
+        if line.get("SBQQ__SegmentIndex__c") is not None or line.get("SBQQ__SegmentKey__c"):
+            series.setdefault(line.get("SBQQ__SegmentKey__c") or line["Id"], []).append(line)
+    for lines in series.values():
+        lines.sort(key=lambda x: (x.get("SBQQ__SegmentIndex__c") or 0, x["ServiceDate"]))
+    return series
+
+
+def _mdq_rules(d: Discovery) -> list[Blocker]:
+    """D-141 / D-142: whole contiguous years, numbered 1..n, one product per series, flat direct bundle parent only, and
+    no committed amendments on an MDQ contract."""
+    series = mdq_series(d)
+    if not series:
+        return []
+    out: list[Blocker] = []
+    if any(o["Status"] == "Activated" for o in d.amendment_orders):
+        out.append((codes.MDQ_AMENDMENT_NOT_SUPPORTED, "MDQ contract with committed amendments (D-141)"))
+    by_id = {line["Id"]: line for line in d.lines}
+    for key, lines in series.items():
+        code = (lines[0].get("Product2") or {}).get("ProductCode")
+        if len({ln["Product2Id"] for ln in lines}) > 1:
+            out.append((codes.MDQ_SEGMENT_NOT_SUPPORTED, f"Series {key}: different products in one MDQ series"))
+        if [ln.get("SBQQ__SegmentIndex__c") for ln in lines] != list(range(1, len(lines) + 1)):
+            out.append((codes.MDQ_SEGMENT_NOT_SUPPORTED, f"Series {key} ({code}): segments not numbered 1..{len(lines)}"))
+        for prev, ln in zip([None] + lines[:-1], lines):
+            if not ln.get("EndDate") or _months(ln["ServiceDate"], ln["EndDate"]) != 12:
+                out.append((codes.MDQ_SEGMENT_NOT_SUPPORTED,
+                            f"Series {key} ({code}): segment {ln.get('SBQQ__SegmentIndex__c')} {ln['ServiceDate']}..{ln.get('EndDate')} is not a whole year (D-142)"))
+            if prev and prev.get("EndDate") and (date.fromisoformat(prev["EndDate"]) + timedelta(days=1)).isoformat() != ln["ServiceDate"]:
+                out.append((codes.MDQ_SEGMENT_NOT_SUPPORTED, f"Series {key} ({code}): segments are not contiguous"))
+        parent = by_id.get(lines[0].get("SBQQ__RequiredBy__c"))
+        if parent:
+            # Gate G3 (D-143): RCA refuses ramp fields on a bundle parent on a direct order ("You can't ramp products that
+            # aren't rampable"). Ramped bundles wait for the quote fallback (backlog B33); plan.py keeps the per-year shape.
+            out.append((codes.RAMPED_BUNDLE_NOT_SUPPORTED,
+                        f"Series {key} ({code}) is part of a bundle; ramped bundles need the RCA quote route (B33)"))
+            if parent.get("SBQQ__RequiredBy__c") or parent.get("SBQQ__SegmentKey__c"):
+                out.append((codes.MDQ_SEGMENT_NOT_SUPPORTED, f"Series {key} ({code}): nested or segmented bundle parent"))
+            elif parent["ServiceDate"] != lines[0]["ServiceDate"] or parent.get("EndDate") != lines[-1].get("EndDate"):
+                out.append((codes.MDQ_SEGMENT_NOT_SUPPORTED, f"Series {key} ({code}): bundle parent term differs from the MDQ series"))
+            for sib in d.lines_of(d.original_order["Id"]):
+                if sib.get("SBQQ__RequiredBy__c") == parent["Id"] and not sib.get("SBQQ__SegmentKey__c") and not sib.get("SBQQ__Subscription__c"):
+                    out.append((codes.MDQ_SEGMENT_NOT_SUPPORTED, f"Ramped bundle with a one-time component ({(sib.get('Product2') or {}).get('ProductCode')})"))
+    return out
+
+
+def _months(start: str, end: str) -> int | None:
+    s, e = date.fromisoformat(start), date.fromisoformat(end) + timedelta(days=1)
+    months = (e.year - s.year) * 12 + (e.month - s.month)
+    return months if e.day == s.day else None
 
 
 def _dedupe(blockers: list[Blocker]) -> list[Blocker]:

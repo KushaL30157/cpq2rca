@@ -83,6 +83,7 @@ Cross-cutting docs:
 | B27 | **Opportunity-contracted** contracts and approved synthetic initial orders (v4 F06/F07) | This org contracts from orders | `app/contracts/discovery` |
 | B28 | **Durable work queue** for contract jobs (lease, heartbeat, recovery scan) | BackgroundTasks + SQLite kept (D-47); journal covers recovery | With B5 |
 | B29 | Contracts that **originate from a renewal**, and **evergreen** contracts | `RENEWAL_ORIGIN_NOT_SUPPORTED` / `EVERGREEN_NOT_SUPPORTED` in the first release (D-116) | `app/contracts/validate` |
-| B30 | Contract **MDQ / ramps** as native ramp orders (v4 §11) | After the first release (D-116) | `app/contracts` |
+| B30 | ~~Contract **MDQ / ramps**~~ **done in Phase 31** for annual MDQ and several series (D-140…D-143) | — | [Phase 31](phases/Phase-31-MDQ-Ramp-Design.md) |
+| B33 | **Ramped bundles** in contract migration via the RCA quote route (Phase 20 group ramp, then `createOrderFromQuote`) | A bundle parent can't carry ramp fields on a direct order (D-143); `plan.py` already builds the per-year shape | `app/contracts/` + `app/sf/rca.py` |
 | B31 | **Shared-order** split with an accounting allocation | `SHARED_ORDER` blocks (v4 §6.2) | `app/contracts/scope` |
 | B32 | Link already migrated RCA quotes / a historical quote archive to migrated contract orders | Optional lineage (v4 §3) | — |

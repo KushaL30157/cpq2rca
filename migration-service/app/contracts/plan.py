@@ -4,15 +4,16 @@ Price basis (Phase 24 recipe, D-128): each RCA line gets UnitPrice = the CPQ boo
 UnitPrice x Quantity x PricingTermCount = the CPQ line total exactly. A term that is not a whole number of RCA pricing
 terms (partial term, D-109) is blocked rather than repriced.
 """
+import hashlib
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import ROUND_DOWN, Decimal
 
 from app.contracts import codes
 from app.contracts.discover import Discovery
 from app.contracts.lineage import AmendmentEvent
 from app.contracts.soql import lit, query_in
-from app.contracts.validate import Blocker
+from app.contracts.validate import Blocker, mdq_series
 from app.sf import rest
 from app.sf.auth import SalesforceClient
 
@@ -45,7 +46,8 @@ def resolve_catalog(sf: SalesforceClient, d: Discovery) -> Catalog:
     original = d.original_order
     lines = d.lines            # original AND amendment lines (Phase 30: amendments can add new products)
     cat = Catalog()
-    rca = query_in(sf, "SELECT Id, ProductCode, Legacy_CPQ_Product__c FROM Product2 WHERE IsActive = true AND Legacy_CPQ_Product__c IN {ids}",
+    rca = query_in(sf, "SELECT Id, ProductCode, Legacy_CPQ_Product__c, CanRamp, Type FROM Product2 WHERE IsActive = true "
+                       "AND Legacy_CPQ_Product__c IN {ids}",
                    [line["Product2Id"] for line in lines])
     by_cpq: dict[str, list[dict]] = {}
     for p in rca:
@@ -63,7 +65,8 @@ def resolve_catalog(sf: SalesforceClient, d: Discovery) -> Catalog:
         t, o = targets[0], psmo[targets[0]["Id"]]
         model = o["ProductSellingModel"]
         entries = [e for e in pbes if e["Product2Id"] == t["Id"] and e["ProductSellingModelId"] == o["ProductSellingModelId"]]
-        cat.products[cpq_id] = {"id": t["Id"], "code": t["ProductCode"], "psm": o["ProductSellingModelId"], "psmName": model["Name"],
+        cat.products[cpq_id] = {"id": t["Id"], "code": t["ProductCode"], "canRamp": t.get("CanRamp"), "isBundle": t.get("Type") == "Bundle",
+                                "psm": o["ProductSellingModelId"], "psmName": model["Name"],
                                 "modelType": model["SellingModelType"], "termUnit": model.get("PricingTermUnit"),
                                 "pbe": entries[0]["Id"] if len(entries) == 1 else None}
     for prc in query_in(sf, ("SELECT Id, ParentProductId, ChildProductId, ProductRelationshipTypeId, DoesBundlePriceIncludeChild, "
@@ -104,6 +107,9 @@ def build_plan(d: Discovery, cat: Catalog, job_id: str | None = None,
                           BillingFrequency2=BILLING_FREQUENCY[target["termUnit"]], PeriodBoundary="Anniversary")
         lines.append({"source": src["Id"], "code": target["code"], "rcaProduct": target["id"], "record": record, "expectedTotal": total,
                       "parent": src.get("SBQQ__RequiredBy__c")})
+    if not blockers:
+        lines, ramp_blockers = _apply_ramps(d, cat, lines)
+        blockers += ramp_blockers
     by_source = {ln["source"]: ln for ln in lines}
     relationships = []
     for ln in lines:
@@ -137,6 +143,91 @@ def build_plan(d: Discovery, cat: Catalog, job_id: str | None = None,
     if job_id:
         order["Migration_Job__c"] = job_id
     return ContractPlan(contract, order, lines, relationships), []
+
+
+def _rdi(*parts: str) -> str:
+    return "RDI" + hashlib.sha1(":".join(parts).encode()).hexdigest()[:12]
+
+
+def _seg(source: str) -> str:
+    return "SEG" + hashlib.sha1(source.encode()).hexdigest()[:12]
+
+
+def _ramp_fields(rdi: str, source: str, year: int, start: str, end: str) -> dict:
+    return {"RampIdentifier": rdi, "SegmentIdentifier": _seg(source), "SegmentType": "Yearly", "SegmentName": f"Year {year}",
+            "IsPrimarySegment": year == 1, "ServiceDate": start, "EndDate": end, "PricingTermCount": 1}
+
+
+def _apply_ramps(d: Discovery, cat: Catalog, lines: list[dict]) -> tuple[list[dict], list[Blocker]]:
+    """Phase 31 (D-140): every CPQ MDQ series becomes an RCA ramp schedule. Each segment line keeps its CPQ line and
+    gets RampIdentifier (per series) / SegmentIdentifier (per line) / Yearly / "Year n". For a ramped bundle the flat
+    parent and flat recurring siblings are repeated per year (RCA group ramp, Phase 20) with the whole-term amount split
+    in whole cents, remainder in the last year (D-105); year n of each child relates to year n of the parent.
+    Copies beyond year 1 have no legacy key; the loader finds them again by "ramp:<RampIdentifier>:<SegmentName>"."""
+    series = mdq_series(d)
+    if not series:
+        return lines, []
+    by_source = {ln["source"]: ln for ln in lines}
+    blockers: list[Blocker] = []
+    out = list(lines)
+    expanded_parents: set[str] = set()
+    for key, segs in series.items():
+        rdi = _rdi(d.contract_id, key)
+        for year, src in enumerate(segs, start=1):
+            ln = by_source[src["Id"]]
+            if not cat.products[src["Product2Id"]].get("canRamp"):
+                blockers.append((codes.RAMP_NOT_ENABLED, f"{ln['code']}: the RCA product can't ramp (CanRamp = false)"))
+                break
+            ln["record"].update(_ramp_fields(rdi, ln["source"], year, src["ServiceDate"], src["EndDate"]))
+            ln["key"] = ln["source"]
+        parent_id = segs[0].get("SBQQ__RequiredBy__c")
+        if parent_id and parent_id in by_source and parent_id not in expanded_parents:
+            expanded_parents.add(parent_id)
+            years = [(sg["ServiceDate"], sg["EndDate"]) for sg in segs]
+            flat = [by_source[parent_id]] + [x for x in lines if x["parent"] == parent_id and x["source"] not in {sg["Id"] for sg in segs}
+                                             and "RampIdentifier" not in x["record"]]
+            copies_of: dict[str, list[dict]] = {}
+            for ln in flat:
+                if ln is not by_source[parent_id] and not cat.products.get(_cpq_product(d, ln["source"]), {}).get("canRamp"):
+                    blockers.append((codes.RAMP_NOT_ENABLED, f"{ln['code']}: the RCA product can't ramp (CanRamp = false)"))
+                    continue
+                qty = Decimal(str(ln["record"]["Quantity"]))
+                total = ln["expectedTotal"]
+                base = (total / len(years)).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+                amounts = [base] * (len(years) - 1) + [total - base * (len(years) - 1)]
+                rdi_flat = _rdi(d.contract_id, ln["source"])
+                copies = []
+                for year, ((start, end), amount) in enumerate(zip(years, amounts), start=1):
+                    unit = amount / qty
+                    if unit.quantize(Decimal("0.01")) != unit:
+                        blockers.append((codes.MDQ_SEGMENT_NOT_SUPPORTED, f"{ln['code']}: {amount} per year is not a whole cent per unit"))
+                        break
+                    source = ln["source"] if year == 1 else f"{ln['source']}#{year}"
+                    record = {**ln["record"], **_ramp_fields(rdi_flat, source, year, start, end), "UnitPrice": float(unit)}
+                    if year > 1:
+                        record.pop("Legacy_CPQ_Order_Item__c", None)
+                    copies.append({**ln, "source": source, "record": record, "expectedTotal": amount,
+                                   "key": source if year == 1 else f"ramp:{rdi_flat}:Year {year}"})
+                copies_of[ln["source"]] = copies
+            if blockers:
+                break
+            parent_copies = copies_of.get(parent_id, [])
+            for ln_source, copies in copies_of.items():
+                out = [x for x in out if x["source"] != ln_source] + copies
+                if ln_source != parent_id:
+                    for year, c in enumerate(copies):
+                        c["parent"] = parent_copies[year]["source"]
+                else:
+                    for c in copies:
+                        c["parent"] = None
+            for year, sg in enumerate(segs):
+                seg_line = next(x for x in out if x["source"] == sg["Id"])
+                seg_line["parent"] = parent_copies[year]["source"] if parent_copies else seg_line["parent"]
+    return out, blockers
+
+
+def _cpq_product(d: Discovery, line_id: str) -> str | None:
+    return next((x["Product2Id"] for x in d.lines if x["Id"] == line_id), None)
 
 
 def _whole_months(start: str, end: str | None) -> int | None:

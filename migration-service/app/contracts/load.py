@@ -72,7 +72,7 @@ def load(sf: SalesforceClient, plan: ContractPlan, stage: Callable[[str], None] 
         stage("Activation")
         _patch(sf, "Order", order_id, {"Status": "Activated"}, codes.ACTIVATION_FAILED)
     else:
-        items = _existing_lines(sf, order_id)
+        items = _existing_lines(sf, order_id, plan)
 
     stage("Assets")
     assets = _wait_for_assets(sf, plan, items, timing)
@@ -226,13 +226,24 @@ def _ensure_usage(sf: SalesforceClient, record_id: str) -> None:
         _create(sf, "AppUsageAssignment", {"RecordId": record_id, "AppUsageType": USAGE})
 
 
-def _existing_lines(sf: SalesforceClient, order_id: str) -> dict[str, str]:
-    rows = rest.query(sf, f"SELECT Id, Legacy_CPQ_Order_Item__c FROM OrderItem WHERE OrderId = '{lit(order_id)}'")
-    return {r["Legacy_CPQ_Order_Item__c"]: r["Id"] for r in rows if r.get("Legacy_CPQ_Order_Item__c")}
+def _existing_lines(sf: SalesforceClient, order_id: str, plan: ContractPlan | None = None) -> dict[str, str]:
+    """Plan source -> order line Id. Lines are found by their legacy key, or (ramp copies beyond year 1, Phase 31) by
+    "ramp:<RampIdentifier>:<SegmentName>"."""
+    rows = rest.query(sf, "SELECT Id, Legacy_CPQ_Order_Item__c, RampIdentifier, SegmentName FROM OrderItem "
+                          f"WHERE OrderId = '{lit(order_id)}'")
+    found = {}
+    for r in rows:
+        if r.get("Legacy_CPQ_Order_Item__c"):
+            found[r["Legacy_CPQ_Order_Item__c"]] = r["Id"]
+        if r.get("RampIdentifier"):
+            found[f"ramp:{r['RampIdentifier']}:{r.get('SegmentName')}"] = r["Id"]
+    if plan is None:
+        return found
+    return {ln["source"]: found[ln.get("key") or ln["source"]] for ln in plan.lines if (ln.get("key") or ln["source"]) in found}
 
 
 def _ensure_lines(sf: SalesforceClient, plan: ContractPlan, order_id: str, action_id: str) -> dict[str, str]:
-    items = _existing_lines(sf, order_id)
+    items = _existing_lines(sf, order_id, plan)
     missing = [ln for ln in plan.lines if ln["source"] not in items]
     for start in range(0, len(missing), rest.BATCH):
         chunk = missing[start:start + rest.BATCH]

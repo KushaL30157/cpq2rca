@@ -22,6 +22,7 @@ ORDER_FIELDS = ("Id, OrderNumber, Status, Type, EffectiveDate, Pricebook2Id, Cur
 LINE_FIELDS = ("Id, OrderId, Product2Id, Product2.ProductCode, Quantity, UnitPrice, TotalPrice, ServiceDate, EndDate, "
                "SBQQ__Contract__c, SBQQ__Subscription__c, SBQQ__Asset__c, SBQQ__RequiredBy__c, SBQQ__RevisedOrderProduct__c, "
                "SBQQ__ContractAction__c, SBQQ__QuoteLine__r.SBQQ__SegmentIndex__c, SBQQ__QuoteLine__r.SBQQ__Number__c, "
+               "SBQQ__SegmentIndex__c, SBQQ__SegmentKey__c, "   # Phase 31: MDQ series
                # Phase 30: bundle parent of a component added by an amendment (not on the amendment order itself)
                "SBQQ__QuoteLine__r.SBQQ__RequiredBy__r.SBQQ__UpgradedSubscription__r.SBQQ__OrderProduct__c, "
                "SBQQ__QuoteLine__r.SBQQ__RequiredBy__r.SBQQ__UpgradedAsset__r.SBQQ__OrderProduct__c")
