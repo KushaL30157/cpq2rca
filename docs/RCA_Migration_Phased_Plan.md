@@ -43,6 +43,7 @@ This file is the execution and tracking plan. The spec stays the source of truth
 | 28 | Contract: activation, assets, price check, E2E: [doc](phases/Phase-26-28-Contract-Pipeline.md) | Python | 27 | ✅ 2026-12-03 (6 migrated, 3 blocked) |
 | 29 | Contract: LWC Contracts tab (bundles done in 26-28) — first release: [doc](phases/Phase-29-Contracts-Tab.md) | LWC | 28 | ✅ 2026-12-03 deployed; browser click-through pending |
 | 30 | Contract: amendment / cancel / net-new / bundle-add replay: [doc](phases/Phase-30-Amendment-Replay.md) | Python + SF metadata | 29 | ✅ 2026-12-03 (7/7 amended contracts, timelines = CPQ) |
+| 31 | Contract: MDQ / ramp contracts (annual MDQ, several series, ramped bundles): [design](phases/Phase-31-MDQ-Ramp-Design.md) | Python + SF data | 30 | ◐ 2026-12-03 design for review |
 
 Status legend: ☐ not started · ◐ in progress · ✅ done (all exit tests pass) · ⛔ blocked · ⏸ parked (built, decision deferred)
 
