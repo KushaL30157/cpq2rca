@@ -34,3 +34,26 @@ The service must be running with `CONTRACT_MIGRATION_ENABLED=true`, with the Nam
 | Blocked contract shows its reason | #00000136 (K12, 6-month part) or #00000132 (K09) | Failed, `SHARED_ORDER` / `HAS_AMENDMENTS`, no RCA records |
 | Already migrated is refused | #00000128 (K01) | Error toast "Nothing was started. #00000128: already migrated" |
 | Retry | Any failed batch | A new batch with attempt + 1 |
+
+## 4. CPQ and RCA contract views (29b, 2026-12-03)
+**Why:**
+- Every contract opened the same RCA-oriented page. In the Revenue Cloud app that's `RLM_Contract_Record_Page`; the org default is `Contract_Record_Page2`.
+- Its *Managed Assets* viewer reads RCA `AssetContractRelationship` rows. RCA creates those for RCA contracts, so RCA assets showed. CPQ never creates them, so CPQ contracts always looked empty.
+- CPQ data hangs off the contract differently:
+  - subscriptions and contracted order lines point to the contract;
+  - CPQ orders have no `ContractId`;
+  - one-time assets have no contract link.
+
+**What was built (D-134):**
+
+| Piece | CPQ contract | RCA contract |
+|---|---|---|
+| Record type | `CPQ_Contract`: has `SBQQ__Quote__c` and is not a migration target | `RCA_Contract`: everything else, including migrated RCA contracts |
+| Page layout | **CPQ Contract View**: the CPQ layout plus a *Migration to RCA* section (`Migrated_To_RCA_Contract__c`). Related lists: Subscriptions, Order Products, Amendment Quotes, Renewal and Amendment Opportunities, Contracted Prices, Contract Migration Jobs | **RCA Contract View**: the RLM layout without CPQ Subscriptions, plus *Migrated from CPQ* (`Legacy_CPQ_Contract__c`). Related lists: Managed Assets, pricing, Quotes, Orders, usage, Migrated From CPQ Contracts, Contract Migration Jobs |
+| Lightning page | **CPQ Contract Record Page**: Related / Details / Activity tabs driven by the CPQ layout, with no RCA asset viewer | **RCA Contract Record Page**: the RLM page (Managed Assets, Orders, Quotes and so on), a *Migrated from CPQ* field section, and a **Migration & All Related** tab driven by the RCA layout |
+| Assignment | Per record type, for System Administrator and RLM Sales Representative, in the Revenue Cloud, Sales, Salesforce Contracts and Revenue Cloud Operations Console apps (desktop) | same |
+
+- **Automatic typing:** `ContractRecordTypeTrigger` / `ContractRecordType` set the record type on every insert and update, so CPQ contracting and the migration's RCA contracts are typed automatically. `ContractRecordTypeTest` covers it.
+- **Backfill:** all 41 contracts updated, with CPQ triggers off: 20 CPQ, 21 RCA. Apex tests 35/35.
+- **Regenerating:** `scripts/phase29/build_contract_views.py` builds the record types, layouts, pages, profile and app files from the org's own retrieved layouts, pages and apps.
+- **Standard related lists only (your decision):** CPQ orders and one-time CPQ assets have no link to the contract, so they don't appear on the CPQ view. Their trail is the Order Products list and the original quote.
