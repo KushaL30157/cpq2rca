@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Migrated_To_RCA_Contract__c</fullName>
+    <deleteConstraint>SetNull</deleteConstraint>
+    <description>Set on the SOURCE CPQ contract once migrated: the RCA contract that replaces it (D-117 marker).</description>
+    <label>Migrated To RCA Contract</label>
+    <referenceTo>Contract</referenceTo>
+    <relationshipLabel>Migrated From CPQ Contracts</relationshipLabel>
+    <relationshipName>Migrated_From_CPQ_Contracts</relationshipName>
+    <required>false</required>
+    <trackTrending>false</trackTrending>
+    <type>Lookup</type>
+</CustomField>

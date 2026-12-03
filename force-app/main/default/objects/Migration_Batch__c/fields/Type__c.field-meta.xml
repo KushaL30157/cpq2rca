@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
     <fullName>Type__c</fullName>
-    <description>Migration (Migrate Selected: migrate, then reprice) or Reprice (Reprice Selected: reprice only, Phase 17). Blank = Migration (batches created before Phase 17).</description>
+    <description>Migration (Migrate Selected: migrate, then reprice) or Reprice (Reprice Selected: reprice only, Phase 17). Blank = Migration (batches created before Phase 17). Contract Migration = a batch of CPQ contracts (Phase 25+).</description>
     <label>Type</label>
     <required>false</required>
     <trackTrending>false</trackTrending>
@@ -12,6 +12,7 @@
             <sorted>false</sorted>
             <value><fullName>Migration</fullName><default>true</default><label>Migration</label></value>
             <value><fullName>Reprice</fullName><default>false</default><label>Reprice</label></value>
+            <value><fullName>Contract Migration</fullName><default>false</default><label>Contract Migration</label></value>
         </valueSetDefinition>
     </valueSet>
 </CustomField>

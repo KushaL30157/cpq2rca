@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>RCA_Contract__c</fullName>
+    <deleteConstraint>SetNull</deleteConstraint>
+    <description>New RCA contract created by the contract migration (D-112).</description>
+    <label>RCA Contract</label>
+    <referenceTo>Contract</referenceTo>
+    <relationshipLabel>Contract Migration Jobs (target)</relationshipLabel>
+    <relationshipName>RCA_Contract_Migration_Jobs</relationshipName>
+    <required>false</required>
+    <trackTrending>false</trackTrending>
+    <type>Lookup</type>
+</CustomField>

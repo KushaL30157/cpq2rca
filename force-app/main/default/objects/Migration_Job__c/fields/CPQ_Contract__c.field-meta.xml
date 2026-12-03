@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>CPQ_Contract__c</fullName>
+    <deleteConstraint>SetNull</deleteConstraint>
+    <description>Source CPQ contract (contract migration). Read-only for the migration apart from the migrated marker (D-117).</description>
+    <label>CPQ Contract</label>
+    <referenceTo>Contract</referenceTo>
+    <relationshipLabel>Contract Migration Jobs (source)</relationshipLabel>
+    <relationshipName>CPQ_Contract_Migration_Jobs</relationshipName>
+    <required>false</required>
+    <trackTrending>false</trackTrending>
+    <type>Lookup</type>
+</CustomField>

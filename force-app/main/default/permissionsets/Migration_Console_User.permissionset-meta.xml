@@ -3,6 +3,8 @@
     <classAccesses><apexClass>MigrationConsoleController</apexClass><enabled>true</enabled></classAccesses>
     <classAccesses><apexClass>MigrationDispatchQueueable</apexClass><enabled>true</enabled></classAccesses>
     <classAccesses><apexClass>MigrationRepriceQueueable</apexClass><enabled>true</enabled></classAccesses>
+    <classAccesses><apexClass>ContractMigrationController</apexClass><enabled>true</enabled></classAccesses>
+    <classAccesses><apexClass>ContractDispatchQueueable</apexClass><enabled>true</enabled></classAccesses>
     <description>Migration Console users (spec 4.3): CRUD on the tracking objects, read on CPQ, read and delete on RCA Quote, and principal access to External Credential Migration_Service. Apex class access comes in Phases 5-6.</description>
     <externalCredentialPrincipalAccesses>
         <enabled>true</enabled>
@@ -56,6 +58,12 @@
     <fieldPermissions><editable>true</editable><field>Migration_Job__c.Started_At__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Migration_Job__c.Completed_At__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Migration_Job__c.Worker_Trace_Id__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Job__c.Source_Type__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Job__c.CPQ_Contract__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Job__c.RCA_Contract__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Job__c.Stage__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Job__c.Order_Count__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Job__c.Asset_Count__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Migration_Job__c.Bulk_Job_Ids__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Migration_Job__c.Mapping_Snapshot__c</field><readable>true</readable></fieldPermissions>
     <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Account</object><viewAllRecords>false</viewAllRecords></objectPermissions>
@@ -63,6 +71,7 @@
     <objectPermissions><allowCreate>false</allowCreate><allowDelete>true</allowDelete><allowEdit>true</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Quote</object><viewAllRecords>false</viewAllRecords></objectPermissions>
     <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>SBQQ__Quote__c</object><viewAllRecords>false</viewAllRecords></objectPermissions>
     <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>SBQQ__QuoteLine__c</object><viewAllRecords>false</viewAllRecords></objectPermissions>
+    <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Contract</object><viewAllRecords>false</viewAllRecords></objectPermissions>
     <objectPermissions><allowCreate>true</allowCreate><allowDelete>true</allowDelete><allowEdit>true</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Migration_Batch__c</object><viewAllRecords>false</viewAllRecords></objectPermissions>
     <objectPermissions><allowCreate>true</allowCreate><allowDelete>true</allowDelete><allowEdit>true</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Migration_Job__c</object><viewAllRecords>false</viewAllRecords></objectPermissions>
     <tabSettings><tab>Migration_Batch__c</tab><visibility>Visible</visibility></tabSettings>

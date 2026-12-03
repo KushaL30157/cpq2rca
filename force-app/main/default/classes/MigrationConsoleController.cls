@@ -231,6 +231,9 @@ public with sharing class MigrationConsoleController {
     /** Moves the failed jobs of a batch into a new batch (same job records) and dispatches it. Returns the new batch Id. */
     @AuraEnabled
     public static Id retryFailed(Id batchId) {
+        if ([SELECT Type__c FROM Migration_Batch__c WHERE Id = :batchId].Type__c == ContractMigrationController.BATCH_TYPE) {
+            throw error('This is a contract migration batch; retry it from the Contracts tab.');
+        }
         List<Migration_Job__c> failed = [SELECT Id, Attempt__c FROM Migration_Job__c
                                          WHERE Migration_Batch__c = :batchId AND Status__c = 'Failed'];
         if (failed.isEmpty()) { throw error('This batch has no failed jobs to retry.'); }
