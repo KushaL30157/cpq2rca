@@ -36,7 +36,7 @@ This file is the execution and tracking plan. The spec stays the source of truth
 | 21 | Partial subscription terms (A4/A5) | Python | 19 | ⛔ reverted (D-109) |
 | 22 | **Contract migration** design baseline (review of v4 design, D-110…D-118): [doc](phases/Phase-22-Contract-Migration-Design.md) | Design | 19 | ◐ 2026-12-03 draft for review |
 | 23 | Contract: CPQ contract fixtures + read-only profile: [doc](phases/Phase-23-Contract-Fixtures.md) | SF data | 22 | ✅ 2026-12-03 (12 fixtures, verify 16/16) |
-| 24 | Contract: native spike (initial-sale order, assetization, bundle, backdated ARC) | Org spike | 23 | ☐ |
+| 24 | Contract: native spike (initial-sale order, assetization, bundle, backdated ARC): [doc](phases/Phase-24-Native-Spike.md) | Org spike | 23 | ✅ 2026-12-03 (24a/24b READY; 24c open → Phase 30) |
 | 25 | Contract: tracking metadata, Apex controller + dispatch, quote guards | SF metadata + Apex | 24 | ☐ |
 | 26 | Contract: endpoint, discovery, scope, validation (read-only) | Python | 25 | ☐ |
 | 27 | Contract: plan, journal, Draft order loader | Python | 26 | ☐ |
