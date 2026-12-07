@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>CPQ_Net_Total_Per_Unit__c</fullName>
+    <description>Set only by the migration (Phase 33 fix, D-148) on replayed CPQ amendment lines: the CPQ net line total divided by the line quantity (the change). When filled, the RLM default pricing procedure V3 sets the line total to this value times the quantity of each priced part, so a line RCA splits into several details (decrease or cancel of an asset changed more than once) still adds up to the CPQ total. Leave empty on every other line.</description>
+    <label>CPQ Net Total Per Unit</label>
+    <precision>18</precision>
+    <required>false</required>
+    <scale>10</scale>
+    <trackTrending>false</trackTrending>
+    <type>Number</type>
+    <unique>false</unique>
+</CustomField>

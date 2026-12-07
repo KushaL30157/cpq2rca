@@ -17,6 +17,7 @@ public with sharing class ContractMigrationController {
     public class ContractRow {
         @AuraEnabled public Id id;
         @AuraEnabled public String contractNumber;
+        @AuraEnabled public String testCase;      // Migration_Test_Case__c (showcase catalog, docs/TEST-CASES.md)
         @AuraEnabled public String accountName;
         @AuraEnabled public Date startDate;
         @AuraEnabled public Date endDate;
@@ -38,11 +39,14 @@ public with sharing class ContractMigrationController {
      * otherwise a Migration_Job__c.Status__c value.
      */
     @AuraEnabled(cacheable=true)
-    public static List<ContractRow> getContracts(Id accountId, String migrationFilter) {
-        String soql = 'SELECT Id, ContractNumber, Account.Name, StartDate, EndDate, Status FROM Contract'
+    public static List<ContractRow> getContracts(Id accountId, String migrationFilter, Boolean testCasesOnly) {
+        String soql = 'SELECT Id, ContractNumber, Migration_Test_Case__c, Account.Name, StartDate, EndDate, Status FROM Contract'
             + ' WHERE SBQQ__Quote__c != null AND Legacy_CPQ_Contract__c = null';
         if (accountId != null) { soql += ' AND AccountId = :accountId'; }
-        soql += ' ORDER BY ContractNumber DESC LIMIT ' + MAX_LISTED;
+        // Test cases only: the showcase catalog, in case order (TC-01, TC-02, ...)
+        soql += testCasesOnly == true ? ' AND Migration_Test_Case__c != null ORDER BY Migration_Test_Case__c'
+                                      : ' ORDER BY ContractNumber DESC';
+        soql += ' LIMIT ' + MAX_LISTED;
         List<Contract> contracts = Database.query(soql);
 
         Set<String> keys = new Set<String>();
@@ -59,6 +63,7 @@ public with sharing class ContractMigrationController {
             ContractRow r = new ContractRow();
             r.id = c.Id;
             r.contractNumber = c.ContractNumber;
+            r.testCase = c.Migration_Test_Case__c;
             r.accountName = c.Account?.Name;
             r.startDate = c.StartDate;
             r.endDate = c.EndDate;
@@ -128,7 +133,7 @@ public with sharing class ContractMigrationController {
         s.batch = [SELECT Id, Name, Type__c, Status__c, Total_Jobs__c, Succeeded_Jobs__c, Failed_Jobs__c, Submitted_At__c,
                           Completed_At__c, Service_Request_Id__c, Dispatch_Response__c
                    FROM Migration_Batch__c WHERE Id = :batchId];
-        s.jobs = [SELECT Id, Name, CPQ_Contract__c, CPQ_Contract__r.ContractNumber, RCA_Contract__c, RCA_Contract__r.ContractNumber,
+        s.jobs = [SELECT Id, Name, CPQ_Contract__c, CPQ_Contract__r.ContractNumber, CPQ_Contract__r.Migration_Test_Case__c, RCA_Contract__c, RCA_Contract__r.ContractNumber,
                          Status__c, Stage__c, Error_Code__c, Error_Message__c, Attempt__c, Order_Count__c, Asset_Count__c, Amount_Variance__c,
                          Started_At__c, Completed_At__c
                   FROM Migration_Job__c WHERE Migration_Batch__c = :batchId ORDER BY Name];

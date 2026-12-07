@@ -157,17 +157,17 @@ private class MigrationRepriceTest {
     @IsTest
     static void filters() {
         Id accId = [SELECT Id FROM Account WHERE Name = 'REPTEST Account'].Id;
-        Assert.areEqual(3, MigrationConsoleController.getQuotes(null, accId, 'All', 'All').size());
-        Assert.areEqual(3, MigrationConsoleController.getQuotes(null, accId, null, null).size());
-        Assert.areEqual(2, MigrationConsoleController.getQuotes(null, accId, 'Succeeded', null).size());
-        Assert.areEqual(1, MigrationConsoleController.getQuotes(null, accId, 'None', null).size(), 'never migrated');
-        Assert.areEqual(1, MigrationConsoleController.getQuotes(null, accId, null, 'Succeeded').size());
-        Assert.areEqual(1, MigrationConsoleController.getQuotes(null, accId, null, 'Failed').size());
-        Assert.areEqual(1, MigrationConsoleController.getQuotes(null, accId, null, 'None').size(), 'no reprice status');
-        Assert.areEqual(1, MigrationConsoleController.getQuotes(null, accId, 'Succeeded', 'Failed').size());
-        Assert.areEqual(0, MigrationConsoleController.getQuotes(null, accId, 'Failed', null).size());
+        Assert.areEqual(3, MigrationConsoleController.getQuotes(null, accId, 'All', 'All', false).size());
+        Assert.areEqual(3, MigrationConsoleController.getQuotes(null, accId, null, null, false).size());
+        Assert.areEqual(2, MigrationConsoleController.getQuotes(null, accId, 'Succeeded', null, false).size());
+        Assert.areEqual(1, MigrationConsoleController.getQuotes(null, accId, 'None', null, false).size(), 'never migrated');
+        Assert.areEqual(1, MigrationConsoleController.getQuotes(null, accId, null, 'Succeeded', false).size());
+        Assert.areEqual(1, MigrationConsoleController.getQuotes(null, accId, null, 'Failed', false).size());
+        Assert.areEqual(1, MigrationConsoleController.getQuotes(null, accId, null, 'None', false).size(), 'no reprice status');
+        Assert.areEqual(1, MigrationConsoleController.getQuotes(null, accId, 'Succeeded', 'Failed', false).size());
+        Assert.areEqual(0, MigrationConsoleController.getQuotes(null, accId, 'Failed', null, false).size());
         update new Migration_Job__c(Id = [SELECT Id FROM Migration_Job__c WHERE Reprice_Status__c = 'Failed'].Id, Status__c = 'Failed');
-        Assert.areEqual(1, MigrationConsoleController.getQuotes(null, accId, 'Failed', null).size());
+        Assert.areEqual(1, MigrationConsoleController.getQuotes(null, accId, 'Failed', null, false).size());
     }
 
     @IsTest

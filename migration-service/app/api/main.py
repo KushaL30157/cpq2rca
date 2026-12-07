@@ -15,9 +15,6 @@ from app.api.schemas import (ContractMigrationRequest, MigrationAccepted, Migrat
                              TokenResponse)
 from app.core.config import get_settings
 from app.migration import reprice
-from app.migration.extract import soql_in
-from app.sf import rest
-from app.sf.auth import SalesforceClient
 from app.workers.contract_tasks import run_contract_batch
 from app.workers.tasks import reprice_key, run_batch, run_reprice
 
@@ -77,35 +74,9 @@ def require_token(authorization: str | None = Header(default=None)) -> str:
     return claims["sub"]
 
 
-def require_fixture_batch(batch_id: str | None, job_ids: list[str], expected: dict[str, str] | None = None) -> None:
-    allowed = {qid[:15] for qid in get_settings().phase19_fixture_quote_ids}
-    if not allowed:
-        return
-    deny = HTTPException(status.HTTP_403_FORBIDDEN, "This service accepts only the Phase 19 test fixtures")
-    if expected and any(qid[:15] not in allowed for qid in expected.values()):
-        raise deny
-    filters = []
-    if batch_id:
-        filters.append(f"Migration_Batch__c IN {soql_in([batch_id])}")
-    if job_ids and expected is None:
-        filters.append(f"Id IN {soql_in(job_ids)}")
-    client = SalesforceClient()
-    if client.auth.token().org_id[:15] != "00DdN000012SXAg":
-        raise deny
-    rows = rest.query(client, "SELECT Id, CPQ_Quote__c FROM Migration_Job__c WHERE " + " OR ".join(filters))
-    identities = {row["Id"][:15]: (row.get("CPQ_Quote__c") or "")[:15] for row in rows}
-    if not identities or any(qid not in allowed for qid in identities.values()):
-        raise deny
-    if expected is not None and identities != {jid[:15]: qid[:15] for jid, qid in expected.items()}:
-        raise deny
-    if job_ids and not {jid[:15] for jid in job_ids} <= identities.keys():
-        raise deny
-
-
 @app.post("/v1/migrations", status_code=status.HTTP_202_ACCEPTED, response_model=MigrationAccepted)
 def create_migration(body: MigrationRequest, background: BackgroundTasks,
                      _client: str = Depends(require_token), store: IdempotencyStore = Depends(get_store)):
-    require_fixture_batch(body.batchId, [], {job.jobId: job.cpqQuoteId for job in body.jobs})
     request_id = str(uuid.uuid4())
     original = store.claim(body.batchId, request_id)
     if original is not None:
@@ -119,7 +90,6 @@ def create_migration(body: MigrationRequest, background: BackgroundTasks,
 def create_reprice(body: RepriceRequest, background: BackgroundTasks, _client: str = Depends(require_token)):
     """Phase 15: reprice the Succeeded jobs of a batch and/or a job list (backfill, re-runs). Repricing is idempotent
     (Phase 14 T14-8), so there is no stored idempotency; only an overlapping run for the same target gets 409."""
-    require_fixture_batch(body.batchId, body.jobIds)
     request_id = str(uuid.uuid4())
     key = reprice_key(body.batchId, body.jobIds)
     if not reprice.try_start(key):

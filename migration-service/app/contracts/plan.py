@@ -266,9 +266,36 @@ def per_term_price(unit: float, start: str, end: str | None, term_unit: str | No
     return (Decimal(str(unit)) * per_term / months).quantize(Decimal("0.01"))
 
 
+def day_based_per_term_price(total: float, qty: float, start: str, end: str, term_unit: str | None) -> Decimal | None:
+    """Phase 33: a starting per-term price for a net-new line that isn't whole months. Its exact amount comes from
+    CPQ_Net_Total__c, so this only has to be close: CPQ total / qty / (days / days per term)."""
+    per_term = MONTHS_PER_TERM.get(term_unit or "")
+    days = (date.fromisoformat(end) - date.fromisoformat(start)).days + 1 if end else 0
+    if not per_term or not qty or days <= 0:
+        return None
+    return (Decimal(str(total)) / Decimal(str(qty)) * Decimal(365 * per_term) / 12 / days).quantize(Decimal("0.01"))
+
+
+PER_UNIT_SCALE = Decimal("1E-10")     # CPQ_Net_Total_Per_Unit__c is Number(18, 10)
+
+
+def pin_fields(cpq_total, quantity) -> dict:
+    """Phase 33 pin of one replayed CPQ line. CPQ_Net_Total__c = the CPQ line total (for the record). CPQ_Net_Total_Per_Unit__c =
+    that total / the line quantity (the change): pricing procedure V3 sets each priced part to it x the part's quantity, so a
+    line RCA splits into details (a decrease or cancel of an asset that changed more than once, D-148) still sums to CPQ."""
+    total = Decimal(str(cpq_total))
+    out = {"CPQ_Net_Total__c": float(total.quantize(Decimal("0.01")))}
+    if quantity:
+        out["CPQ_Net_Total_Per_Unit__c"] = float((total / Decimal(str(quantity))).quantize(PER_UNIT_SCALE))
+    return out
+
+
 def build_amendment_plans(d: Discovery, events: list[AmendmentEvent], cat: Catalog, initial: ContractPlan,
-                          job_id: str | None = None) -> tuple[list[AmendmentPlan], list[Blocker]]:
-    """Pure. Replays the events in order; per entitlement root it keeps the RCA price per term and the latest end date."""
+                          job_id: str | None = None, pin_cpq_total: bool = False) -> tuple[list[AmendmentPlan], list[Blocker]]:
+    """Pure. Replays the events in order; per entitlement root it keeps the RCA price per term and the latest end date.
+    pin_cpq_total (Phase 33, CONTRACT_PIN_CPQ_TOTAL): every amend / cancel / add line carries CPQ_Net_Total__c = the CPQ
+    booked line total, and the org pricing procedure (V2) sets the line's net total to it. CPQ prorates by months, RCA by
+    days, so without it the replayed amounts differ (D-135). Bundle 'No Change' parents never carry it."""
     unit_of = {ln["source"]: ln["record"]["UnitPrice"] for ln in initial.lines}
     end_of = {ln["source"]: ln["record"].get("EndDate") for ln in initial.lines}
     product_of = {line["Id"]: line["Product2Id"] for line in d.lines}
@@ -288,6 +315,8 @@ def build_amendment_plans(d: Discovery, events: list[AmendmentEvent], cat: Catal
             if ch.kind == "add":
                 if recurring:
                     unit = per_term_price(ch.cpq_unit, ch.service, ch.end, target["termUnit"])
+                    if unit is None and pin_cpq_total:
+                        unit = day_based_per_term_price(ch.cpq_total, ch.delta, ch.service, ch.end, target["termUnit"])
                     if unit is None:
                         blockers.append((codes.PARTIAL_TERM_NOT_SUPPORTED, f"{ch.code}: {ch.service}..{ch.end} is not whole months"))
                         continue
@@ -301,6 +330,8 @@ def build_amendment_plans(d: Discovery, events: list[AmendmentEvent], cat: Catal
             if recurring:
                 record.update(EndDate=end_of.get(ch.root) or ch.end, BillingFrequency2=BILLING_FREQUENCY[target["termUnit"]],
                               PeriodBoundary="Anniversary")
+            if pin_cpq_total:
+                record.update(pin_fields(ch.cpq_total, ch.delta))
             qty_of[ch.root] = qty_of.get(ch.root, 0) + ch.delta
             lines.append({"source": ch.source, "kind": ch.kind, "root": ch.root, "code": target["code"], "record": record,
                           "expectedTotal": Decimal(str(ch.cpq_total)), "parent": ch.parent})

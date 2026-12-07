@@ -89,6 +89,7 @@ def mark(sf: SalesforceClient, source_contract: str, contract_id: str, stage: Ca
 # ---------- Phase 30: amendment / cancellation / net-new replay ----------
 
 ACTION_TYPE = {"amend": "Amend", "cancel": "Cancel", "nochange": "No Change", "add": "Add"}
+PIN_FIELDS = ("CPQ_Net_Total__c", "CPQ_Net_Total_Per_Unit__c")      # Phase 33 / D-148 (plan.pin_fields)
 
 
 @dataclass
@@ -99,9 +100,10 @@ class AmendmentResult:
 
 
 def load_amendment(sf: SalesforceClient, plan: AmendmentPlan, contract_id: str, assets: dict[str, str],
-                   tolerance_pct: float, timing: Timing = Timing()) -> AmendmentResult:
+                   tolerance_pct: float, timing: Timing = Timing(), pin_cpq_total: bool = False) -> AmendmentResult:
     """One CPQ amendment order -> one backdated RCA change order (Phase 30a gates G1-G5), resumable by legacy keys.
-    assets: entitlement root CPQ line -> RCA asset (from the initial sale and earlier amendments)."""
+    assets: entitlement root CPQ line -> RCA asset (from the initial sale and earlier amendments).
+    pin_cpq_total (Phase 33): the plan lines carry CPQ_Net_Total__c, so every line must equal CPQ to the cent."""
     key = plan.order["Legacy_CPQ_Order__c"]
     order = _find_one(sf, "Order", "Id, Status", "Legacy_CPQ_Order__c", key)
     order_id = order["Id"] if order else _create(sf, "Order", {**plan.order, "ContractId": contract_id})
@@ -109,8 +111,9 @@ def load_amendment(sf: SalesforceClient, plan: AmendmentPlan, contract_id: str, 
         _ensure_usage(sf, order_id)
         items = _ensure_change_lines(sf, plan, order_id, assets)
         _ensure_relationships(sf, plan, items)                    # same shape as the initial sale (parent -> child)
-        _price(sf, order_id, timing)
-        variances = _check_tolerance(sf, plan, items, tolerance_pct)
+        patched = _ensure_pinned_totals(sf, plan, items) if pin_cpq_total else False
+        _price(sf, order_id, timing, force=patched)
+        variances = _check_tolerance(sf, plan, items, tolerance_pct, exact=pin_cpq_total)
         _patch(sf, "Order", order_id, {"Status": "Activated"}, codes.ACTIVATION_FAILED)
     else:
         items = _change_lines(sf, order_id)
@@ -164,9 +167,28 @@ def _ensure_change_lines(sf: SalesforceClient, plan: AmendmentPlan, order_id: st
     return items
 
 
-def _check_tolerance(sf: SalesforceClient, plan: AmendmentPlan, items: dict[str, str], tolerance_pct: float | None) -> list[dict]:
+def _ensure_pinned_totals(sf: SalesforceClient, plan: AmendmentPlan, items: dict[str, str]) -> bool:
+    """Phase 33: lines created by this run already carry CPQ_Net_Total__c. A Draft order left by an earlier attempt may
+    not: patch any line whose value differs. True = something was patched, so the order must be priced again."""
+    wanted = {items[ln["source"]]: {f: ln["record"][f] for f in PIN_FIELDS if f in ln["record"]}
+              for ln in plan.lines if any(f in ln["record"] for f in PIN_FIELDS)}
+    if not wanted:
+        return False
+    rows = query_in(sf, f"SELECT Id, {', '.join(PIN_FIELDS)} FROM OrderItem WHERE Id IN {{ids}}", wanted.keys())
+    patched = False
+    for r in rows:
+        stale = {f: v for f, v in wanted[r["Id"]].items()
+                 if r.get(f) is None or abs(Decimal(str(r[f])) - Decimal(str(v))) > Decimal("1E-9")}
+        if stale:
+            _patch(sf, "OrderItem", r["Id"], stale, codes.SF_WRITE_REJECTED)
+            patched = True
+    return patched
+
+
+def _check_tolerance(sf: SalesforceClient, plan: AmendmentPlan, items: dict[str, str], tolerance_pct: float | None,
+                     exact: bool = False) -> list[dict]:
     """D-135: RCA prorates by day, CPQ by month. Record every difference; block (order stays Draft) beyond the tolerance.
-    tolerance_pct None = only record (the order is already activated)."""
+    exact (Phase 33, CPQ total pinned): the tolerance is one cent. tolerance_pct None = only record (already activated)."""
     rows = {r["Id"]: r for r in query_in(sf, "SELECT Id, TotalLineAmount FROM OrderItem WHERE Id IN {ids}", items.values())}
     variances, too_far = [], []
     for ln in plan.lines:
@@ -177,10 +199,14 @@ def _check_tolerance(sf: SalesforceClient, plan: AmendmentPlan, items: dict[str,
         diff = rca - cpq
         if diff:
             variances.append({"code": ln["code"], "kind": ln["kind"], "cpq": str(cpq), "rca": str(rca), "diff": str(diff)})
-        if tolerance_pct is not None and abs(diff) > max(abs(cpq) * Decimal(str(tolerance_pct)) / 100, Decimal("0.01")):
+        if tolerance_pct is None:
+            continue
+        allowed = Decimal("0.01") if exact else max(abs(cpq) * Decimal(str(tolerance_pct)) / 100, Decimal("0.01"))
+        if abs(diff) > allowed:
             too_far.append(f"{ln['code']} ({ln['kind']}): CPQ {cpq} vs RCA {rca}")
     if too_far:
-        raise LoadError(codes.PRICE_MISMATCH, "; ".join(too_far) + f" (beyond {tolerance_pct}% tolerance; order left in Draft)")
+        rule = "the CPQ total is pinned, so it must match to the cent" if exact else f"beyond {tolerance_pct}% tolerance"
+        raise LoadError(codes.PRICE_MISMATCH, "; ".join(too_far) + f" ({rule}; order left in Draft)")
     return variances
 
 
@@ -263,11 +289,12 @@ def _ensure_relationships(sf: SalesforceClient, plan: ContractPlan, items: dict[
         _create_many(sf, "OrderItemRelationship", rows)
 
 
-def _price(sf: SalesforceClient, order_id: str, timing: Timing) -> None:
+def _price(sf: SalesforceClient, order_id: str, timing: Timing, force: bool = False) -> None:
     """Place Sales Transaction once, pricingPref=Force, header-only Order PATCH (D-128). Activation needs the
-    system-managed CalculationStatus; Force keeps the written CPQ prices."""
+    system-managed CalculationStatus; Force keeps the written CPQ prices. force = price again even if already priced
+    (a pricing input was patched after an earlier attempt priced the order)."""
     status = rest.query(sf, f"SELECT CalculationStatus FROM Order WHERE Id = '{lit(order_id)}'")[0]["CalculationStatus"]
-    if status not in PRICED:
+    if force or status not in PRICED:
         body = {"pricingPref": "Force", "catalogRatesPref": "Skip",
                 "configurationPref": {"configurationMethod": "Skip", "configurationOptions": {
                     "validateProductCatalog": False, "validateAmendRenewCancel": False,

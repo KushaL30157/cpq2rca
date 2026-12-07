@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Migration_Test_Case__c</fullName>
+    <description>Showcase test catalog (docs/TEST-CASES.md): the test case this CPQ quote belongs to, e.g. TQ-05 Amendment quote: increase. Set only by scripts/showcase/. The Migration Console and its Contracts tab show it as Test Case and can list only test cases.</description>
+    <externalId>false</externalId>
+    <inlineHelpText>Test case of the migration showcase catalog (docs/TEST-CASES.md).</inlineHelpText>
+    <label>Migration Test Case</label>
+    <length>80</length>
+    <required>false</required>
+    <trackTrending>false</trackTrending>
+    <type>Text</type>
+    <unique>false</unique>
+</CustomField>

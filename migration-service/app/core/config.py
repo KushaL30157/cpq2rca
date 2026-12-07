@@ -35,11 +35,9 @@ class Settings(BaseSettings):
     chunk_size: int = 200
     data_dir: Path = SERVICE_ROOT / "data"
 
-    phase19_enabled: bool = False
-    phase19_verified_shapes: set[str] = Field(default_factory=set)
-    phase19_fixture_quote_ids: set[str] = Field(default_factory=set)
-    phase19_unconfigured_product_ids: set[str] = Field(default_factory=set)
-    phase19_attribute_mappings: dict[str, dict[str, QuoteAttributeMapping]] = Field(default_factory=dict)
+    # CPQ configuration attribute -> RCA AttributeDefinition crosswalk (D-150), JSON in .env:
+    # {"<CPQ Product2 Id>": {"<CPQ quote line field>": {"definition_id": "<AttributeDefinition Id>", "picklist_values": {...}}}}
+    quote_attribute_mappings: dict[str, dict[str, QuoteAttributeMapping]] = Field(default_factory=dict)
 
     # Contract migration (Phases 26-28). Off unless enabled in .env. The fixture allowlist (CPQ Contract Ids, 15 or 18 chars)
     # limits which contracts the endpoint accepts; empty = any contract in the expected org.
@@ -48,6 +46,16 @@ class Settings(BaseSettings):
     expected_org_id: str = "00DdN000012SXAg"
     contract_default_bill_to_contact_id: str = ""  # used when neither the CPQ order nor its quote has a contact (D-138)
     contract_amount_tolerance_pct: float = 1.0    # D-135: RCA (day-prorated) vs CPQ (month-prorated) amendment amounts
+    # Phase 33: write the CPQ net total on every replayed amendment line (OrderItem.CPQ_Net_Total__c); the org pricing
+    # procedure V2 then sets the line total to it, and each line must equal CPQ to the cent. Needs the rca-pricing/
+    # metadata deployed. Off = the Phase 30 behaviour (RCA day-based amounts within the tolerance above).
+    contract_pin_cpq_total: bool = False
+
+    # Phase 34: CPQ Draft amendment quotes (SBQQ__Type__c = 'Amendment', not ordered) -> native RCA amendment quotes of the
+    # migrated contract, every line pinned to the CPQ net total (app/migration/amendment_quote.py). Needs the Phase 33
+    # pricing procedure V3 (D-148). Off = they migrate like any other quote, as a new RCA quote (D-100).
+    # Quotes of type 'Quote' are never affected.
+    quote_amendment_enabled: bool = False
 
     # Reprice after each batch (Phase 15): Place Sales Transaction, Force pricing, configuration skipped (D-77/D-78)
     reprice_enabled: bool = True

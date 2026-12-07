@@ -1,6 +1,5 @@
 """CPQ rows -> RCA Quote / QuoteLineItem CSV rows (spec 6.2, 6.3). Pure functions. Basic version (D-50).
 Never sends ProductSellingModelId (comes from the PBE, D-2) or the standard Discount (D-6)."""
-import json
 from decimal import ROUND_HALF_UP, Decimal
 
 from app.migration.quote_plan import PriceBaseline, QuotePlan
@@ -97,11 +96,6 @@ def transform_quote(quote: dict, check: QuoteCheck, job_id: str) -> tuple[dict, 
     if adj != 0:
         header["Adjustment__c"] = fmt(adj)
     return header, lines
-
-
-def snapshot(header: dict, lines: list[dict]) -> str:
-    """JSON for Migration_Job__c.Mapping_Snapshot__c."""
-    return json.dumps({"quote": header, "lines": lines}, indent=1)
 
 
 def transform_phase19(quote: dict, check: QuoteCheck, job_id: str) -> QuotePlan:

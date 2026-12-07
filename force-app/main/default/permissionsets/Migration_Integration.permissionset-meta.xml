@@ -69,6 +69,8 @@
     <fieldPermissions><editable>true</editable><field>QuoteLineItem.Legacy_Quote_Line__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>QuoteLineItem.CPQ_Final_Price__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>QuoteLineItem.CPQ_Discount__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>QuoteLineItem.CPQ_Net_Total__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>QuoteLineItem.CPQ_Net_Total_Per_Unit__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>QuoteLineItem.StartDate</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>QuoteLineItem.EndDate</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>QuoteLineItem.BillingFrequency</field><readable>true</readable></fieldPermissions>

@@ -71,3 +71,6 @@ All variances are RCA's day-based proration against CPQ's month-based proration,
   - `scripts/phase23/seed_contracts.py --changes`;
   - `scripts/phase30/gate_change_order.py`, `gate_activate.py`;
   - `scripts/phase26/dry_run.py`, which now shows the amendment plans and expected timelines.
+
+## 6. Later change (Phase 33)
+The ±1 % tolerance above is replaced: with `CONTRACT_PIN_CPQ_TOTAL=true` every replayed amendment line equals the CPQ net total (±0.01). See [Phase-33-34-CPQ-Totals-And-Amendment-Quotes.md](Phase-33-34-CPQ-Totals-And-Amendment-Quotes.md) (D-144, D-148).

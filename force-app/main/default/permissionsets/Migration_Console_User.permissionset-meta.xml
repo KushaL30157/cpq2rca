@@ -14,6 +14,8 @@
     <label>Migration Console User</label>
     <!-- CPQ: read the fields the console lists and the eligibility check uses -->
     <fieldPermissions><editable>false</editable><field>SBQQ__Quote__c.SBQQ__Type__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>SBQQ__Quote__c.Migration_Test_Case__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Contract.Migration_Test_Case__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>SBQQ__Quote__c.SBQQ__Ordered__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>SBQQ__Quote__c.SBQQ__Status__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>SBQQ__Quote__c.SBQQ__Account__c</field><readable>true</readable></fieldPermissions>

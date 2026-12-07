@@ -17,6 +17,7 @@ const toOptions = (values) => (values || []).map((v) => ({ label: v, value: v })
 const link = (id) => (id ? '/' + id : null);
 
 const CONTRACT_COLUMNS = [
+    { label: 'Test Case', fieldName: 'testCase', initialWidth: 300 },
     { label: 'CPQ Contract', fieldName: 'url', type: 'url', typeAttributes: { label: { fieldName: 'contractNumber' }, target: '_blank' } },
     { label: 'Account', fieldName: 'accountName' },
     { label: 'Start', fieldName: 'startDate', type: 'date-local' },
@@ -30,6 +31,7 @@ const CONTRACT_COLUMNS = [
 
 const JOB_COLUMNS = [
     { label: 'Job', fieldName: 'Name' },
+    { label: 'Test Case', fieldName: 'testCase' },
     { label: 'CPQ Contract', fieldName: 'cpqUrl', type: 'url', typeAttributes: { label: { fieldName: 'cpqNumber' }, target: '_blank' } },
     { label: 'Status', fieldName: 'Status__c' },
     { label: 'Stage', fieldName: 'Stage__c' },
@@ -50,6 +52,7 @@ export default class ContractMigrationPanel extends LightningElement {
     selectedIds = [];
     selectedRowKeys = [];
     migrationFilter = 'All';
+    testCasesOnly = true;      // showcase catalog first (docs/TEST-CASES.md); switch off to see every contract
     filterOptions = toOptions(['All']);
     batch;
     jobs = [];
@@ -68,7 +71,7 @@ export default class ContractMigrationPanel extends LightningElement {
         }
     }
 
-    @wire(getContracts, { accountId: null, migrationFilter: '$migrationFilter' })
+    @wire(getContracts, { accountId: null, migrationFilter: '$migrationFilter', testCasesOnly: '$testCasesOnly' })
     wiredGetContracts(result) {
         this.wiredContracts = result;
         if (result.data) {
@@ -120,6 +123,12 @@ export default class ContractMigrationPanel extends LightningElement {
     handleRowSelection(event) {
         this.selectedIds = event.detail.selectedRows.map((r) => r.id);
         this.selectedRowKeys = this.selectedIds;
+    }
+
+    handleTestCasesOnly(event) {
+        this.testCasesOnly = event.target.checked;
+        this.selectedIds = [];
+        this.selectedRowKeys = [];
     }
 
     handleFilter(event) {
@@ -181,6 +190,7 @@ export default class ContractMigrationPanel extends LightningElement {
                 ...j,
                 cpqUrl: link(j.CPQ_Contract__c),
                 cpqNumber: j.CPQ_Contract__r ? j.CPQ_Contract__r.ContractNumber : j.CPQ_Contract__c,
+                testCase: j.CPQ_Contract__r ? j.CPQ_Contract__r.Migration_Test_Case__c : null,
                 rcaUrl: link(j.RCA_Contract__c),
                 rcaNumber: j.RCA_Contract__r ? j.RCA_Contract__r.ContractNumber : null
             }));

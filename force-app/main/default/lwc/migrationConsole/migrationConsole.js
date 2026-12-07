@@ -21,7 +21,9 @@ const REPRICE_WAIT_POLLS = 24;   // stop waiting for a reprice that never starts
 const toOptions = (values) => (values || []).map((v) => ({ label: v, value: v }));
 
 const QUOTE_COLUMNS = [
+    { label: 'Test Case', fieldName: 'testCase', initialWidth: 300 },
     { label: 'CPQ Quote', fieldName: 'url', type: 'url', typeAttributes: { label: { fieldName: 'name' }, target: '_blank' } },
+    { label: 'Type', fieldName: 'type' },
     { label: 'Account', fieldName: 'accountName' },
     { label: 'Status', fieldName: 'status' },
     { label: 'Net Amount', fieldName: 'netAmount', type: 'currency' },
@@ -33,6 +35,7 @@ const QUOTE_COLUMNS = [
 
 const JOB_COLUMNS = [
     { label: 'Job', fieldName: 'Name' },
+    { label: 'Test Case', fieldName: 'testCase' },
     { label: 'CPQ Quote', fieldName: 'cpqQuoteName' },
     { label: 'Status', fieldName: 'Status__c' },
     { label: 'Error Code', fieldName: 'Error_Code__c' },
@@ -67,6 +70,7 @@ export default class MigrationConsole extends LightningElement {
     selectedRowKeys = [];
     migrationFilter = 'All';
     repriceFilter = 'All';
+    testCasesOnly = true;      // showcase catalog first (docs/TEST-CASES.md); switch off to see every quote
     migrationFilterOptions = toOptions(['All']);
     repriceFilterOptions = toOptions(['All']);
     batch;
@@ -86,7 +90,8 @@ export default class MigrationConsole extends LightningElement {
         }
     }
 
-    @wire(getQuotes, { statusFilter: null, accountId: null, migrationFilter: '$migrationFilter', repriceFilter: '$repriceFilter' })
+    @wire(getQuotes, { statusFilter: null, accountId: null, migrationFilter: '$migrationFilter', repriceFilter: '$repriceFilter',
+        testCasesOnly: '$testCasesOnly' })
     wiredGetQuotes(result) {
         this.wiredQuotes = result;
         if (result.data) {
@@ -174,6 +179,11 @@ export default class MigrationConsole extends LightningElement {
         this.selectedRowKeys = this.selectedIds;
     }
 
+    handleTestCasesOnly(event) {
+        this.testCasesOnly = event.target.checked;
+        this.clearSelection();
+    }
+
     handleMigrationFilter(event) {
         this.migrationFilter = event.detail.value;
         this.clearSelection();
@@ -241,7 +251,8 @@ export default class MigrationConsole extends LightningElement {
         try {
             const status = await getBatchStatus({ batchId });
             this.batch = status.batch;
-            this.jobs = status.jobs.map((j) => ({ ...j, cpqQuoteName: j.CPQ_Quote__r ? j.CPQ_Quote__r.Name : j.CPQ_Quote__c }));
+            this.jobs = status.jobs.map((j) => ({ ...j, cpqQuoteName: j.CPQ_Quote__r ? j.CPQ_Quote__r.Name : j.CPQ_Quote__c,
+                testCase: j.CPQ_Quote__r ? j.CPQ_Quote__r.Migration_Test_Case__c : null }));
             if (this.isFinished()) {
                 this.stopPolling();
                 this.busy = false;

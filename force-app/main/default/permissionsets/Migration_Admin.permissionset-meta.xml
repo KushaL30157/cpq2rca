@@ -14,6 +14,16 @@
     </fieldPermissions>
     <fieldPermissions>
         <editable>true</editable>
+        <field>Contract.Migration_Test_Case__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>SBQQ__Quote__c.Migration_Test_Case__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
         <field>Contract.Migrated_To_RCA_Contract__c</field>
         <readable>true</readable>
     </fieldPermissions>
@@ -25,6 +35,16 @@
     <fieldPermissions>
         <editable>true</editable>
         <field>Order.Migration_Job__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>OrderItem.CPQ_Net_Total__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>OrderItem.CPQ_Net_Total_Per_Unit__c</field>
         <readable>true</readable>
     </fieldPermissions>
     <fieldPermissions>
@@ -90,6 +110,16 @@
     <fieldPermissions>
         <editable>true</editable>
         <field>QuoteLineItem.CPQ_Final_Price__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>QuoteLineItem.CPQ_Net_Total__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>QuoteLineItem.CPQ_Net_Total_Per_Unit__c</field>
         <readable>true</readable>
     </fieldPermissions>
     <fieldPermissions>

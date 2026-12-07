@@ -10,7 +10,7 @@ from app.migration.transform import transform_phase19
 from app.migration.validate import validate_phase19
 from test_phase19 import source
 from test_phase19_load import Bulk, setup
-from test_validate_transform import CPQ_ONE, CPQ_SUB, PSM_TERM, RCA_ONE, RCA_SUB, STD_PB, line
+from quote_fixtures import CPQ_ONE, CPQ_SUB, PSM_TERM, RCA_ONE, RCA_SUB, STD_PB, line
 
 SHAPE = "Quote|false|Draft|bundle-ramp"
 OPTIONS = {"SBQQ__RequiredBy__c": "parent", "SBQQ__OptionType__c": "Related Product", "SBQQ__Bundled__c": "false"}
@@ -47,7 +47,7 @@ def bundle(years=2, parent_total="100.01", parent_qty="1"):
 
 
 def make_plan(q, rows, x):
-    check = validate_phase19(q, rows, x, Settings(phase19_verified_shapes={SHAPE}))
+    check = validate_phase19(q, rows, x, Settings())
     assert check.ok, check.error_message()
     return transform_phase19(q, check, "job")
 
@@ -92,7 +92,7 @@ def test_bundle_holds_unverified_shapes(problem, message):
         x.catalog.components["target-sibling", RCA_SUB] = x.catalog.components[RCA_ONE, RCA_SUB]
     elif problem == "mixed model":
         rows[0]["SBQQ__Product__r.SBQQ__SubscriptionType__c"] = "One-time"
-    check = validate_phase19(q, rows, x, Settings(phase19_verified_shapes={SHAPE}))
+    check = validate_phase19(q, rows, x, Settings())
     assert not check.ok and message in check.error_message()
 
 
@@ -100,7 +100,7 @@ def test_separate_ramp_beside_bundle_is_a_different_held_shape():
     q, rows, x = bundle()
     for row in rows[2:]:
         row["SBQQ__RequiredBy__c"] = ""
-    check = validate_phase19(q, rows, x, Settings(phase19_verified_shapes={"Quote|false|Draft|bundle+long-term+ramp"}))
+    check = validate_phase19(q, rows, x, Settings())
     assert "bundle-ramp" not in check.shape and not check.ok
 
 

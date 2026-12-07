@@ -30,8 +30,10 @@ Code: [workers/tasks.py](../migration-service/app/workers/tasks.py) (`migrate_ch
 | (g) | `Pricebook2` | `Id` | `IsStandard = true` |
 
 ## 2. Validate and transform (pure; no API calls)
-- **Validate** ([Phase 10](phases/Phase-10-Validate-Transform.md)):
-  - `NOT_ELIGIBLE_TYPE`, `ALREADY_ORDERED`, `NO_LINES`, `MULTI_YEAR`, `HAS_BUNDLE`, `ALREADY_MIGRATED`
+- **Validate** (`validate_phase19`, the only quote path since D-150; the original basic rules are in [Phase 10](phases/Phase-10-Validate-Transform.md)):
+  - every quote type and ordered state is accepted (D-100); multi-year MDQ, bundles, groups and attributes are supported ([Quote-Structure-Coverage](Quote-Structure-Coverage.md))
+  - `NO_LINES`, `ALREADY_MIGRATED`; unsupported structures → `STRUCTURE_NOT_SUPPORTED`; totals that can't be rebuilt → `QUOTE_DATA_NOT_RECONCILABLE`; missing read/create access → `SOURCE_ACCESS_MISSING` / `TARGET_ACCESS_MISSING`
+  - Draft amendment quotes take the Phase 34 path when `QUOTE_AMENDMENT_ENABLED` is on (`ALREADY_ORDERED`, `CONTRACT_NOT_MIGRATED`, `ASSET_NOT_FOUND`)
   - product match (legacy link → a unique name) → `PRODUCT_NOT_MAPPED`
   - pricebook (`SBQQ__PricebookId__c` → Opportunity → standard)
   - PBE for (RCA product, pricebook, currency, **default PSMO's PSM**) → `PBE_NOT_FOUND`
@@ -45,7 +47,7 @@ Code: [workers/tasks.py](../migration-service/app/workers/tasks.py) (`migrate_ch
 | `ContactId`, `Email`, `Phone`, `Fax` | Primary contact (+ its email/phone/fax) |
 | `Payment_Term__c` | `SBQQ__PaymentTerms__c` |
 | `Billing*`, `Shipping*` | `SBQQ__Billing*__c`, `SBQQ__Shipping*__c` (the org flow overwrites the address on create, D-4) |
-| `Adjustment__c` | Σ (NetTotal − NetPrice × Qty), only if ≠ 0 |
+| `Adjustment__c` | Not set since D-150: each line carries its CPQ price and the reprice checks every line against CPQ (`PRICE_DRIFT`) |
 | `IsMigrated__c` / `Migration_Job__c` | `false` (Stage A) / job Id |
 
 | RCA `QuoteLineItem` | From the CPQ line |

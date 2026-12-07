@@ -30,11 +30,11 @@ private class MigrationConsoleControllerTest {
     @IsTest
     static void getQuotesReturnsRowsAndFilters() {
         Id accId = [SELECT Id FROM Account WHERE Name = 'CTRLTEST Account'].Id;
-        List<MigrationConsoleController.QuoteRow> all = MigrationConsoleController.getQuotes(null, accId, 'All', null);
+        List<MigrationConsoleController.QuoteRow> all = MigrationConsoleController.getQuotes(null, accId, 'All', null, false);
         Assert.areEqual(3, all.size());
         Assert.isTrue(all[0].eligible, 'D-39: everything is eligible for now');
         Assert.areEqual('CTRLTEST Account', all[0].accountName);
-        Assert.areEqual(2, MigrationConsoleController.getQuotes('Draft', accId, 'All', null).size());
+        Assert.areEqual(2, MigrationConsoleController.getQuotes('Draft', accId, 'All', null, false).size());
 
         // Mark one quote as migrated, then check the Pending / Migrated filters
         Id q = draftQuoteIds()[0];
@@ -42,13 +42,47 @@ private class MigrationConsoleControllerTest {
         insert b;
         insert new Migration_Job__c(Migration_Batch__c = b.Id, CPQ_Quote__c = q, Idempotency_Key__c = String.valueOf(q), Status__c = 'Succeeded',
             Reprice_Status__c = 'Succeeded');
-        List<MigrationConsoleController.QuoteRow> migrated = MigrationConsoleController.getQuotes(null, accId, 'Succeeded', null);
+        List<MigrationConsoleController.QuoteRow> migrated = MigrationConsoleController.getQuotes(null, accId, 'Succeeded', null, false);
         Assert.areEqual(1, migrated.size());
         Assert.areEqual('Succeeded', migrated[0].repriceStatus);
         Migration_Batch__c rolled = [SELECT Repriced_Jobs__c, Reprice_Failed_Jobs__c FROM Migration_Batch__c WHERE Id = :b.Id];
         Assert.areEqual(1, rolled.Repriced_Jobs__c);
         Assert.areEqual(0, rolled.Reprice_Failed_Jobs__c);
-        Assert.areEqual(2, MigrationConsoleController.getQuotes(null, accId, 'None', null).size());
+        Assert.areEqual(2, MigrationConsoleController.getQuotes(null, accId, 'None', null, false).size());
+    }
+
+    @IsTest
+    static void getQuotesListsUnorderedAmendmentQuotes() {
+        Account acc = new Account(Name = 'CTRLTEST Amend');
+        insert acc;
+        SBQQ.TriggerControl.disable();
+        try {
+            insert new List<SBQQ__Quote__c>{
+                new SBQQ__Quote__c(SBQQ__Type__c = 'Amendment', SBQQ__Status__c = 'Draft', SBQQ__Account__c = acc.Id),
+                new SBQQ__Quote__c(SBQQ__Type__c = 'Amendment', SBQQ__Status__c = 'Draft', SBQQ__Account__c = acc.Id, SBQQ__Ordered__c = true),
+                new SBQQ__Quote__c(SBQQ__Type__c = 'Renewal', SBQQ__Status__c = 'Draft', SBQQ__Account__c = acc.Id)
+            };
+        } finally {
+            SBQQ.TriggerControl.enable();
+        }
+        List<MigrationConsoleController.QuoteRow> rows = MigrationConsoleController.getQuotes(null, acc.Id, 'All', null, false);
+        Assert.areEqual(1, rows.size(), 'Only the unordered amendment quote is listed');
+        Assert.areEqual('Amendment', rows[0].type);
+    }
+
+    @IsTest
+    static void getQuotesListsOnlyTestCasesInCaseOrder() {
+        Id accId = [SELECT Id FROM Account WHERE Name = 'CTRLTEST Account'].Id;
+        List<SBQQ__Quote__c> quotes = [SELECT Id FROM SBQQ__Quote__c WHERE SBQQ__Account__c = :accId ORDER BY CreatedDate];
+        quotes[0].Migration_Test_Case__c = 'TQ-02 Second';
+        quotes[1].Migration_Test_Case__c = 'TQ-01 First';
+        SBQQ.TriggerControl.disable();
+        try { update new List<SBQQ__Quote__c>{ quotes[0], quotes[1] }; } finally { SBQQ.TriggerControl.enable(); }
+        List<MigrationConsoleController.QuoteRow> rows = MigrationConsoleController.getQuotes(null, accId, 'All', null, true);
+        Assert.areEqual(2, rows.size(), 'Only quotes with a test case');
+        Assert.areEqual('TQ-01 First', rows[0].testCase);
+        Assert.areEqual('TQ-02 Second', rows[1].testCase);
+        Assert.areEqual(3, MigrationConsoleController.getQuotes(null, accId, 'All', null, false).size());
     }
 
     @IsTest

@@ -1,5 +1,6 @@
-"""Batch processing (spec 7). Basic version (D-47): runs in a FastAPI BackgroundTask; plain functions so they can become Celery
-tasks later. Pipeline per chunk: EXTRACT -> VALIDATE -> TRANSFORM -> LOAD (A-D) -> CALLBACK.
+"""Batch processing (spec 7): runs in a FastAPI BackgroundTask; plain functions so they can become Celery tasks later.
+Pipeline per chunk: EXTRACT -> (Phase 34: Amendment quotes -> amendment_quote) -> VALIDATE (validate_phase19) ->
+per quote TRANSFORM (transform_phase19) + LOAD (load_plan) -> job result. Phase 19 is the only quote path (D-150).
 After the last chunk: a separate REPRICE run (Phase 15) on the batch's Succeeded jobs; also callable via POST /v1/reprices."""
 import hashlib
 import logging
@@ -10,14 +11,14 @@ import httpx
 
 from app.api.schemas import MigrationRequest
 from app.core.config import get_settings
-from app.migration import codes, reconcile, reprice, status
+from app.migration import amendment_quote, codes, reconcile, reprice, status
+from app.migration.values import text
 from app.sf import rest
 from app.sf.auth import SalesforceClient
 from app.migration.extract import CapabilityCache, extract, soql_in
-from app.migration.load import load
 from app.migration.load_plan import load_plan, target_access_errors
-from app.migration.transform import snapshot, transform_phase19, transform_quote
-from app.migration.validate import validate_phase19, validate_quote
+from app.migration.transform import transform_phase19
+from app.migration.validate import validate_phase19
 from app.sf.bulk import BulkClient
 
 log = logging.getLogger("migration.worker")
@@ -29,10 +30,8 @@ def run_batch(request: MigrationRequest, request_id: str) -> None:
     jobs = request.jobs
     chunks = [jobs[i:i + size] for i in range(0, len(jobs), size)]
     log.info("batch %s request %s: %d jobs in %d chunk(s)", request.batchId, request_id, len(jobs), len(chunks))
-    bulk = BulkClient() if s.phase19_enabled else None
-    capabilities = CapabilityCache(bulk.sf) if bulk else None
-    if bulk and bulk.sf.auth.token().org_id[:15] != "00DdN000012SXAg":
-        raise RuntimeError("Phase 19 must run in cpq2rca")
+    bulk = BulkClient()
+    capabilities = CapabilityCache(bulk.sf)
     for n, chunk in enumerate(chunks, start=1):
         migrate_chunk(request.batchId, f"{request_id}-{n}", [j.model_dump() for j in chunk], bulk, capabilities)
     # Separate reprice run after the whole batch (Phase 15/16). It never changes the job or batch migration status;
@@ -243,42 +242,33 @@ def migrate_chunk(batch_id: str, chunk_id: str, jobs: list[dict], bulk: BulkClie
 
         # 1. EXTRACT
         settings = get_settings()
-        capabilities = (capabilities or CapabilityCache(sf)) if settings.phase19_enabled else None
+        capabilities = capabilities or CapabilityCache(sf)
         extracted = extract(bulk, list(job_by_quote), capabilities, settings)
         quotes, lines_by_quote, catalog = extracted.quotes, extracted.lines, extracted.catalog
         query_jobs = extracted.query_jobs
         log.info("chunk %s extracted %d quotes, %d lines; query jobs %s", chunk_id, len(quotes),
                  sum(map(len, lines_by_quote.values())), query_jobs)
 
+        # Phase 34: CPQ amendment quotes take their own path (native RCA amendment quote); everything else is unchanged.
+        amendments = ({qid: job for qid, job in job_by_quote.items()
+                       if text((quotes.get(qid) or {}).get("SBQQ__Type__c")) == "Amendment"}
+                      if settings.quote_amendment_enabled else {})
+        if amendments:
+            amendment_quote.migrate(sf, amendments, quotes, catalog, finalize)
+            job_by_quote = {qid: job for qid, job in job_by_quote.items() if qid not in amendments}
+
         # 2. VALIDATE
         status.set_stage(sf, list(open_jobs), "Validating")
         failed, checks = [], {}
-        phase19_recovery = set()
-        if not capabilities:
-            retry_ids = [j["jobId"] for j in jobs if j.get("attempt", 1) > 1]
-            if retry_ids:
-                previous = rest.query(sf, "SELECT Id, Mapping_Snapshot__c, Bulk_Job_Ids__c FROM Migration_Job__c "
-                                          f"WHERE Id IN {soql_in(retry_ids)}")
-                phase19_recovery = {row["Id"] for row in previous
-                                    if (row.get("Mapping_Snapshot__c") or "").startswith('{"price"')
-                                    or (row.get("Bulk_Job_Ids__c") or "").startswith('{"version":2')}
         for qid, job_id in job_by_quote.items():
             quote, lines = quotes.get(qid), lines_by_quote.get(qid, [])
             common = {"Id": job_id, "Source_Line_Count__c": len(lines)}
-            if not capabilities:
-                common["Bulk_Job_Ids__c"] = ", ".join(query_jobs)
-            if job_id in phase19_recovery:
-                failed.append({"Id": job_id, "Status__c": "Failed", "Error_Code__c": codes.LOAD_STATE_UNKNOWN,
-                               "Error_Message__c": "Resume the version 2 write journal using Phase 19",
-                               "Completed_At__c": status.now()})
-                continue
             if quote is None:
                 failed.append({**common, "Status__c": "Failed", "Error_Code__c": codes.UNEXPECTED,
                                "Error_Message__c": f"CPQ quote {qid} not found", "Completed_At__c": status.now()})
                 continue
             try:
-                check = (validate_phase19(quote, lines, extracted, settings, job_id) if capabilities
-                         else validate_quote(quote, lines, catalog))
+                check = validate_phase19(quote, lines, extracted, settings, job_id)
             except (ValueError, ArithmeticError) as exc:
                 failed.append({**common, "Status__c": "Failed", "Error_Code__c": codes.QUOTE_DATA_NOT_RECONCILABLE,
                                "Error_Message__c": f"Invalid source quote data ({type(exc).__name__})",
@@ -292,38 +282,8 @@ def migrate_chunk(batch_id: str, chunk_id: str, jobs: list[dict], bulk: BulkClie
         finalize(failed)
         log.info("chunk %s validation: %d ok, %d failed", chunk_id, len(checks), len(failed))
 
-        if capabilities:
-            _load_phase19(bulk, extracted, checks, job_by_quote, finalize)
-            return
-
-        # 3. TRANSFORM
-        headers, line_rows, snapshots = {}, {}, {}
-        if checks:
-            status.set_stage(sf, [job_by_quote[q] for q in checks], "Transforming")
-            for qid, check in checks.items():
-                headers[qid], line_rows[qid] = transform_quote(quotes[qid], check, job_by_quote[qid])
-                snapshots[qid] = snapshot(headers[qid], line_rows[qid])
-
-        # 4. LOAD (stages A-D)
-        if headers:
-            status.set_stage(sf, [job_by_quote[q] for q in headers], "Loading")
-            outcomes, ingest_jobs = load(bulk, headers, line_rows)
-
-            # 5. CALLBACK
-            all_jobs = ", ".join(query_jobs + ingest_jobs)
-            updates = []
-            for qid, o in outcomes.items():
-                u = {"Id": job_by_quote[qid], "Source_Line_Count__c": len(lines_by_quote.get(qid, [])),
-                     "Bulk_Job_Ids__c": all_jobs, "Mapping_Snapshot__c": snapshots[qid], "Completed_At__c": status.now()}
-                if o.ok:
-                    u.update(Status__c="Succeeded", RCA_Quote__c=o.rca_quote_id, Migrated_Line_Count__c=o.line_count,
-                             Error_Code__c=None, Error_Message__c=None)
-                else:
-                    u.update(Status__c="Failed", Error_Code__c=o.error_code, Error_Message__c="\n".join(o.errors),
-                             Migrated_Line_Count__c=0)
-                updates.append(u)
-            finalize(updates)
-    except Exception as e:   # basic version: no retries yet; fail whatever is still open
+        _load_phase19(bulk, extracted, checks, job_by_quote, finalize)
+    except Exception as e:   # no retries inside the worker; fail whatever is still open
         log.exception("chunk %s failed unexpectedly", chunk_id)
         try:
             finalize([{"Id": j, "Status__c": "Failed", "Error_Code__c": codes.UNEXPECTED,

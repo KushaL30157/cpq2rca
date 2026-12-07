@@ -23,6 +23,8 @@ public with sharing class MigrationConsoleController {
     public class QuoteRow {
         @AuraEnabled public Id id;
         @AuraEnabled public String name;
+        @AuraEnabled public String type;
+        @AuraEnabled public String testCase;      // Migration_Test_Case__c (showcase catalog, docs/TEST-CASES.md)
         @AuraEnabled public String accountName;
         @AuraEnabled public String status;
         @AuraEnabled public Decimal netAmount;
@@ -70,12 +72,18 @@ public with sharing class MigrationConsoleController {
      * no reprice status (never repriced); any other value = that Migration_Job__c Status__c / Reprice_Status__c.
      */
     @AuraEnabled(cacheable=true)
-    public static List<QuoteRow> getQuotes(String statusFilter, Id accountId, String migrationFilter, String repriceFilter) {
-        String soql = 'SELECT Id, Name, SBQQ__Status__c, SBQQ__Account__r.Name, SBQQ__NetAmount__c, SBQQ__LineItemCount__c'
-            + ' FROM SBQQ__Quote__c WHERE SBQQ__Type__c = \'Quote\'';
+    public static List<QuoteRow> getQuotes(String statusFilter, Id accountId, String migrationFilter, String repriceFilter,
+                                           Boolean testCasesOnly) {
+        // Phase 34: unordered CPQ amendment quotes are listed too; the service migrates them as native RCA amendment quotes
+        // of the migrated contract (QUOTE_AMENDMENT_ENABLED). Ordered amendments are migrated with their contract.
+        String soql = 'SELECT Id, Name, SBQQ__Type__c, Migration_Test_Case__c, SBQQ__Status__c, SBQQ__Account__r.Name, SBQQ__NetAmount__c, SBQQ__LineItemCount__c'
+            + ' FROM SBQQ__Quote__c WHERE (SBQQ__Type__c = \'Quote\' OR (SBQQ__Type__c = \'Amendment\' AND SBQQ__Ordered__c = false))';
         if (String.isNotBlank(statusFilter)) { soql += ' AND SBQQ__Status__c = :statusFilter'; }
         if (accountId != null) { soql += ' AND SBQQ__Account__c = :accountId'; }
-        soql += ' ORDER BY CreatedDate DESC LIMIT ' + MAX_QUOTES;
+        // Test cases only: the showcase catalog, in case order (TQ-01, TQ-02, ...)
+        soql += testCasesOnly == true ? ' AND Migration_Test_Case__c != null ORDER BY Migration_Test_Case__c'
+                                      : ' ORDER BY CreatedDate DESC';
+        soql += ' LIMIT ' + MAX_QUOTES;
         List<SBQQ__Quote__c> quotes = Database.query(soql);
 
         Map<String, Migration_Job__c> jobs = jobsByKey(quotes);
@@ -87,6 +95,8 @@ public with sharing class MigrationConsoleController {
             QuoteRow r = new QuoteRow();
             r.id = q.Id;
             r.name = q.Name;
+            r.type = q.SBQQ__Type__c;
+            r.testCase = q.Migration_Test_Case__c;
             r.accountName = q.SBQQ__Account__r?.Name;
             r.status = q.SBQQ__Status__c;
             r.netAmount = q.SBQQ__NetAmount__c;
@@ -222,7 +232,7 @@ public with sharing class MigrationConsoleController {
                           Submitted_At__c, Completed_At__c, Service_Request_Id__c, Dispatch_Response__c,
                           Reprice_Status__c, Reprice_Started_At__c, Reprice_Completed_At__c, Repriced_Jobs__c, Reprice_Failed_Jobs__c
                    FROM Migration_Batch__c WHERE Id = :batchId];
-        s.jobs = [SELECT Id, Name, CPQ_Quote__c, CPQ_Quote__r.Name, Status__c, Error_Code__c, Error_Message__c,
+        s.jobs = [SELECT Id, Name, CPQ_Quote__c, CPQ_Quote__r.Name, CPQ_Quote__r.Migration_Test_Case__c, Status__c, Error_Code__c, Error_Message__c,
                          RCA_Quote__c, Attempt__c, Migrated_Line_Count__c, Reprice_Status__c, Reprice_Error__c, Repriced_At__c
                   FROM Migration_Job__c WHERE Migration_Batch__c = :batchId ORDER BY Name];
         return s;

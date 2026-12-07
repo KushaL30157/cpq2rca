@@ -4,6 +4,10 @@
             <lightning-combobox label="Migration Status" value={migrationFilter} options={filterOptions}
                 onchange={handleFilter}></lightning-combobox>
         </div>
+        <div class="slds-col slds-size_1-of-4">
+            <lightning-input type="toggle" label="Test cases only" checked={testCasesOnly} onchange={handleTestCasesOnly}
+                message-toggle-active="Showcase catalog (docs/TEST-CASES.md)" message-toggle-inactive="All records"></lightning-input>
+        </div>
         <div class="slds-col slds-text-color_weak">{contractCount}</div>
         <div class="slds-col slds-text-align_right">
             <lightning-button label="Refresh" onclick={handleRefresh} class="slds-m-left_x-small"></lightning-button>

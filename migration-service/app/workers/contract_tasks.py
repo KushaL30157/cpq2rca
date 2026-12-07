@@ -53,7 +53,8 @@ def migrate_contract(sf: SalesforceClient, job_id: str, contract_id: str, reques
             plan, blockers = build_plan(d, cat, job_id, get_settings().contract_default_bill_to_contact_id or None)
             blockers += lineage_blockers
             if plan and not blockers:
-                amendment_plans, blockers = build_amendment_plans(d, events, cat, plan, job_id)
+                amendment_plans, blockers = build_amendment_plans(d, events, cat, plan, job_id,
+                                                                  pin_cpq_total=get_settings().contract_pin_cpq_total)
         if blockers:
             _fail(sf, job_id, blockers[0][0], "\n".join(f"{c}: {m}" for c, m in blockers), d.summary())
             return
@@ -65,7 +66,8 @@ def migrate_contract(sf: SalesforceClient, job_id: str, contract_id: str, reques
         variances = []
         for k, ap in enumerate(amendment_plans, start=1):
             stage(f"Amendment {k}/{len(amendment_plans)}")
-            done = load_amendment(sf, ap, result.contract_id, assets, get_settings().contract_amount_tolerance_pct)
+            done = load_amendment(sf, ap, result.contract_id, assets, get_settings().contract_amount_tolerance_pct,
+                                  pin_cpq_total=get_settings().contract_pin_cpq_total)
             assets.update(done.new_assets)
             variances += [{"order": ap.cpq_order["OrderNumber"], **v} for v in done.variances]
         stage("Reconcile")

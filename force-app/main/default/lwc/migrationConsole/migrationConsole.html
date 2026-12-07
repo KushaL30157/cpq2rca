@@ -17,6 +17,10 @@
                 <lightning-combobox label="Reprice Status" value={repriceFilter} options={repriceFilterOptions}
                     onchange={handleRepriceFilter}></lightning-combobox>
             </div>
+            <div class="slds-col slds-size_1-of-4">
+                <lightning-input type="toggle" label="Test cases only" checked={testCasesOnly} onchange={handleTestCasesOnly}
+                    message-toggle-active="Showcase catalog (docs/TEST-CASES.md)" message-toggle-inactive="All records"></lightning-input>
+            </div>
             <div class="slds-col slds-text-color_weak">{quoteCount}</div>
         </div>
 

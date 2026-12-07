@@ -34,16 +34,26 @@ private class ContractMigrationControllerTest {
     @IsTest
     static void getContractsListsOnlyCpqContractsAndFilters() {
         Id accId = [SELECT Id FROM Account WHERE Name = 'CTRTEST Account'].Id;
-        Assert.areEqual(2, ContractMigrationController.getContracts(accId, 'All').size(), 'RCA target contracts are excluded');
+        Assert.areEqual(2, ContractMigrationController.getContracts(accId, 'All', false).size(), 'RCA target contracts are excluded');
         Id c = cpqContractIds()[0];
         Migration_Batch__c b = new Migration_Batch__c(Type__c = 'Contract Migration', Status__c = 'Completed');
         insert b;
         insert new Migration_Job__c(Migration_Batch__c = b.Id, Source_Type__c = 'Contract', CPQ_Contract__c = c,
             Idempotency_Key__c = String.valueOf(c), Status__c = 'Failed', Stage__c = 'Validation', Error_Code__c = 'HAS_AMENDMENTS');
-        List<ContractMigrationController.ContractRow> failed = ContractMigrationController.getContracts(accId, 'Failed');
+        List<ContractMigrationController.ContractRow> failed = ContractMigrationController.getContracts(accId, 'Failed', false);
         Assert.areEqual(1, failed.size());
         Assert.areEqual('HAS_AMENDMENTS', failed[0].errorCode);
-        Assert.areEqual(1, ContractMigrationController.getContracts(accId, 'None').size());
+        Assert.areEqual(1, ContractMigrationController.getContracts(accId, 'None', false).size());
+    }
+
+    @IsTest
+    static void getContractsListsOnlyTestCases() {
+        Id accId = [SELECT Id FROM Account WHERE Name = 'CTRTEST Account'].Id;
+        Contract c = new Contract(Id = cpqContractIds()[0], Migration_Test_Case__c = 'TC-01 Initial sale only');
+        update c;
+        List<ContractMigrationController.ContractRow> rows = ContractMigrationController.getContracts(accId, 'All', true);
+        Assert.areEqual(1, rows.size(), 'Only contracts with a test case');
+        Assert.areEqual('TC-01 Initial sale only', rows[0].testCase);
     }
 
     @IsTest
