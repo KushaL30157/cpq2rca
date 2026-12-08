@@ -1,5 +1,7 @@
 # Phase 19 — Quote data migration design
 
+> **Status, 2026-12-07 (D-150):** this is now the only quote migration path. The development switches described below (`PHASE19_ENABLED`, `PHASE19_VERIFIED_SHAPES`, `PHASE19_FIXTURE_QUOTE_IDS`, `PHASE19_UNCONFIGURED_PRODUCT_IDS`) and `scripts/phase19/verify_fixtures.py` were removed; the attribute crosswalk is `QUOTE_ATTRIBUTE_MAPPINGS`. Live proof of each shape: [TEST-CASES.md](../TEST-CASES.md).
+
 | | |
 |---|---|
 | Status | Implemented behind a default-off Python setting. Fixture verification is recorded below. |

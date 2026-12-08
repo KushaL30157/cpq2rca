@@ -73,8 +73,17 @@ Cross-cutting docs:
 | B17 | The old batch is left empty (0 jobs) after `retryFailed` | Accepted (D-43) | Controller |
 | B18 | Cosmetic: the MULTI_YEAR message says "Segment index 2.0" | Cosmetic | `validate.py` |
 | B19 | The org flow overwrites the migrated billing/shipping address with the Opportunity Account's | Accepted (D-4) | Flow `RLM_Update_Quote_Billing_Info_From_Opportunity_Account` |
-| B20 | Phase-2 scope from the spec: bundles, attributes, MDQ/ramps, amendments/renewals, Orders/Contracts/Assets, Platform Event push to the LWC (repricing moved to B21) | Out of scope for v1 (spec §13) | — |
+| B20 | Phase-2 scope from the spec: bundles, attributes, MDQ/ramps, amendments/renewals, Orders/Contracts/Assets, Platform Event push to the LWC (repricing moved to B21). **Contracts / Orders / Assets in progress** as Phases 22–30 (D-110…D-118); quote bundles/attributes/ramps done in Phases 19–20 | Out of scope for v1 (spec §13) | [Phase 22 design](phases/Phase-22-Contract-Migration-Design.md) |
 | B21 | ~~Reprice migrated quotes~~ **done in Phases 15–17** (automatic after each batch, batch status + progress in the console, **Reprice Selected** button). Still open: a live test of the async path on an org with large-transaction pricing | Phase 15 basic version | `app/sf/rca.py`, `app/migration/reprice.py`, `workers/tasks.py` |
 | B22 | Product Discovery / Decision Tables for the migrated products, so a reprice can run with configuration validation on | `configurationMethod = Skip` for now (D-78) | Org setup (Decision Tables refresh, catalog) |
 | B24 | **Proper logging**: a structured, rotated Python log, and Salesforce-side logging (a log object or batch log) | Deferred by you (2026-11-26) | `app/core/logging.py`; a new object or batch field |
 | B23 | Optional: `CPQ_Final_Price__c` as a context attribute + a pricing-procedure step (your approach) | Not needed today: the CPQ price is kept by a Force reprice (D-77) | `RLM_SalesTransactionContext`, a new version of `RLM_DefaultPricingProcedure` |
+| B25 | Contract **preview-only** mode (read-only discovery job, scope shown before Migrate) | No separate preview (D-115) | `ContractMigrationController`, `/v1/contract-migrations` `mode=PREVIEW` |
+| B26 | Contract **volume / concurrency** test (many contracts per batch, locks on shared source records) | First release first | `workers/contract_tasks.py` |
+| B27 | **Opportunity-contracted** contracts and approved synthetic initial orders (v4 F06/F07) | This org contracts from orders | `app/contracts/discovery` |
+| B28 | **Durable work queue** for contract jobs (lease, heartbeat, recovery scan) | BackgroundTasks + SQLite kept (D-47); journal covers recovery | With B5 |
+| B29 | Contracts that **originate from a renewal**, and **evergreen** contracts | `RENEWAL_ORIGIN_NOT_SUPPORTED` / `EVERGREEN_NOT_SUPPORTED` in the first release (D-116) | `app/contracts/validate` |
+| B30 | ~~Contract **MDQ / ramps**~~ **done in Phase 31** for annual MDQ and several series (D-140…D-143) | — | [Phase 31](phases/Phase-31-MDQ-Ramp-Design.md) |
+| B33 | **Ramped bundles** in contract migration via the RCA quote route (Phase 20 group ramp, then `createOrderFromQuote`) | A bundle parent can't carry ramp fields on a direct order (D-143); `plan.py` already builds the per-year shape | `app/contracts/` + `app/sf/rca.py` |
+| B31 | **Shared-order** split with an accounting allocation | `SHARED_ORDER` blocks (v4 §6.2) | `app/contracts/scope` |
+| B32 | Link already migrated RCA quotes / a historical quote archive to migrated contract orders | Optional lineage (v4 §3) | — |

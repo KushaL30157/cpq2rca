@@ -1,0 +1,53 @@
+<template>
+    <div class="slds-p-horizontal_small slds-grid slds-gutters slds-grid_vertical-align-end slds-m-bottom_small">
+        <div class="slds-col slds-size_1-of-4">
+            <lightning-combobox label="Migration Status" value={migrationFilter} options={filterOptions}
+                onchange={handleFilter}></lightning-combobox>
+        </div>
+        <div class="slds-col slds-size_1-of-4">
+            <lightning-input type="toggle" label="Test cases only" checked={testCasesOnly} onchange={handleTestCasesOnly}
+                message-toggle-active="Showcase catalog (docs/TEST-CASES.md)" message-toggle-inactive="All records"></lightning-input>
+        </div>
+        <div class="slds-col slds-text-color_weak">{contractCount}</div>
+        <div class="slds-col slds-text-align_right">
+            <lightning-button label="Refresh" onclick={handleRefresh} class="slds-m-left_x-small"></lightning-button>
+            <lightning-button variant="brand" label="Migrate Selected" onclick={handleMigrate} disabled={migrateDisabled}
+                class="slds-m-left_x-small"></lightning-button>
+        </div>
+    </div>
+
+    <div class="slds-p-horizontal_small">
+        <lightning-datatable
+            key-field="id"
+            data={contracts}
+            columns={contractColumns}
+            selected-rows={selectedRowKeys}
+            max-row-selection={maxSelected}
+            onrowselection={handleRowSelection}>
+        </lightning-datatable>
+    </div>
+
+    <template lwc:if={hasBatch}>
+        <div class="slds-p-around_small slds-m-top_medium slds-box">
+            <div class="slds-grid slds-grid_align-spread slds-m-bottom_small">
+                <div>
+                    <strong>Contract batch {batch.Name}</strong>: {batch.Status__c}
+                    &nbsp;({batch.Succeeded_Jobs__c} succeeded, {batch.Failed_Jobs__c} failed, {batch.Total_Jobs__c} total)
+                </div>
+                <template lwc:if={canRetry}>
+                    <lightning-button label="Retry Failed" onclick={handleRetry}></lightning-button>
+                </template>
+            </div>
+            <lightning-progress-bar value={progress} size="large"></lightning-progress-bar>
+            <div class="slds-m-top_x-small slds-text-color_weak">{timing}</div>
+            <div class="slds-m-top_small">
+                <lightning-datatable
+                    key-field="Id"
+                    data={jobs}
+                    columns={jobColumns}
+                    hide-checkbox-column>
+                </lightning-datatable>
+            </div>
+        </div>
+    </template>
+</template>

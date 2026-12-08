@@ -43,6 +43,20 @@ class RepriceAccepted(BaseModel):
     accepted: str          # "batch <id>" and/or "<n> job(s)"
 
 
+class ContractJobIn(BaseModel):
+    jobId: str = Field(pattern=SF_ID)
+    cpqContractId: str = Field(pattern=SF_ID)
+    attempt: int = 1
+
+
+class ContractMigrationRequest(BaseModel):
+    """POST /v1/contract-migrations (Phase 26): one job per CPQ contract (D-115: no preview mode yet)."""
+    batchId: str = Field(pattern=SF_ID)
+    orgId: str
+    requestedBy: str | None = None
+    jobs: list[ContractJobIn] = Field(min_length=1, max_length=20)
+
+
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "Bearer"

@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomApplication xmlns="http://soap.sforce.com/2006/04/metadata">
+    <formFactors>Large</formFactors>
+    <isNavAutoTempTabsDisabled>false</isNavAutoTempTabsDisabled>
+    <isNavPersonalizationDisabled>false</isNavPersonalizationDisabled>
+    <isNavTabPersistenceDisabled>false</isNavTabPersistenceDisabled>
+    <isOmniPinnedViewEnabled>false</isOmniPinnedViewEnabled>
+    <label>Salesforce Contracts</label>
+    <navType>Console</navType>
+    <profileActionOverrides>
+        <actionName>View</actionName>
+        <content>CPQ_Contract_Record_Page</content>
+        <formFactor>Large</formFactor>
+        <pageOrSobjectType>Contract</pageOrSobjectType>
+        <profile>Admin</profile>
+        <recordType>Contract.CPQ_Contract</recordType>
+        <type>Flexipage</type>
+    </profileActionOverrides>
+    <profileActionOverrides>
+        <actionName>View</actionName>
+        <content>RCA_Contract_Record_Page</content>
+        <formFactor>Large</formFactor>
+        <pageOrSobjectType>Contract</pageOrSobjectType>
+        <profile>Admin</profile>
+        <recordType>Contract.RCA_Contract</recordType>
+        <type>Flexipage</type>
+    </profileActionOverrides>
+    <profileActionOverrides>
+        <actionName>View</actionName>
+        <content>CPQ_Contract_Record_Page</content>
+        <formFactor>Large</formFactor>
+        <pageOrSobjectType>Contract</pageOrSobjectType>
+        <profile>RLM Sales Representative</profile>
+        <recordType>Contract.CPQ_Contract</recordType>
+        <type>Flexipage</type>
+    </profileActionOverrides>
+    <profileActionOverrides>
+        <actionName>View</actionName>
+        <content>RCA_Contract_Record_Page</content>
+        <formFactor>Large</formFactor>
+        <pageOrSobjectType>Contract</pageOrSobjectType>
+        <profile>RLM Sales Representative</profile>
+        <recordType>Contract.RCA_Contract</recordType>
+        <type>Flexipage</type>
+    </profileActionOverrides>
+    <tabs>standard-home</tabs>
+    <tabs>standard-Contract</tabs>
+    <tabs>standard-DocumentClauseSet</tabs>
+    <tabs>standard-DocumentClause</tabs>
+    <uiType>Lightning</uiType>
+    <utilityBar>SalesforceContracts_UtilityBar</utilityBar>
+    <workspaceConfig>
+        <mappings>
+            <tab>standard-Contract</tab>
+        </mappings>
+        <mappings>
+            <tab>standard-DocumentClause</tab>
+        </mappings>
+        <mappings>
+            <tab>standard-DocumentClauseSet</tab>
+        </mappings>
+        <mappings>
+            <tab>standard-home</tab>
+        </mappings>
+    </workspaceConfig>
+</CustomApplication>

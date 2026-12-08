@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<RecordType xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>RCA_Contract</fullName>
+    <active>true</active>
+    <description>Revenue Cloud contract, including contracts created by the CPQ to RCA migration. Shows the RCA view.</description>
+    <label>RCA Contract</label>
+</RecordType>

@@ -1,6 +1,8 @@
 <template>
     <lightning-card title="CPQ → RCA Migration Console" icon-name="standard:quotes">
-        <div slot="actions">
+        <lightning-tabset>
+        <lightning-tab label="Quotes" value="quotes">
+        <div class="slds-p-horizontal_small slds-m-bottom_small slds-text-align_right">
             <lightning-button label="Refresh" onclick={handleRefresh} class="slds-m-left_x-small"></lightning-button>
             <lightning-button variant="brand" label="Migrate Selected" onclick={handleMigrate} disabled={migrateDisabled} class="slds-m-left_x-small"></lightning-button>
             <lightning-button variant="brand-outline" label="Reprice Selected" onclick={handleReprice} disabled={migrateDisabled} class="slds-m-left_x-small"></lightning-button>
@@ -14,6 +16,10 @@
             <div class="slds-col slds-size_1-of-4">
                 <lightning-combobox label="Reprice Status" value={repriceFilter} options={repriceFilterOptions}
                     onchange={handleRepriceFilter}></lightning-combobox>
+            </div>
+            <div class="slds-col slds-size_1-of-4">
+                <lightning-input type="toggle" label="Test cases only" checked={testCasesOnly} onchange={handleTestCasesOnly}
+                    message-toggle-active="Showcase catalog (docs/TEST-CASES.md)" message-toggle-inactive="All records"></lightning-input>
             </div>
             <div class="slds-col slds-text-color_weak">{quoteCount}</div>
         </div>
@@ -55,5 +61,10 @@
                 </div>
             </div>
         </template>
+        </lightning-tab>
+        <lightning-tab label="Contracts" value="contracts">
+            <c-contract-migration-panel></c-contract-migration-panel>
+        </lightning-tab>
+        </lightning-tabset>
     </lightning-card>
 </template>

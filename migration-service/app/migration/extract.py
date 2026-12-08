@@ -99,7 +99,7 @@ def extract(bulk: BulkClient, cpq_quote_ids: list[str], capabilities: Capability
     ids = soql_in(cpq_quote_ids)
     quote_fields = QUOTE_FIELDS + available("SBQQ__Quote__c", PHASE19_QUOTE_FIELDS)
     line_fields = LINE_FIELDS + available("SBQQ__QuoteLine__c", PHASE19_LINE_FIELDS)
-    mappings = settings.phase19_attribute_mappings if settings else {}
+    mappings = settings.quote_attribute_mappings if settings else {}
     attribute_fields = {key for values in mappings.values() for key in values}
     line_fields = list(dict.fromkeys(line_fields + available("SBQQ__QuoteLine__c", sorted(attribute_fields))))
     quotes = q(f"SELECT {', '.join(quote_fields)} FROM SBQQ__Quote__c WHERE Id IN {ids}")

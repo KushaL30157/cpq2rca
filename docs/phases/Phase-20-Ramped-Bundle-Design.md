@@ -1,5 +1,7 @@
 # Phase 20 — Bundles with ramped children
 
+> **Status, 2026-12-07 (D-150):** bundle ramps migrate with the normal quote migration; the `PHASE19_*` environment profile in section below is obsolete (the switches were removed). Live proof: TQ-20 in [TEST-CASES.md](../TEST-CASES.md).
+
 | Item | Detail |
 |---|---|
 | Scope | Quote data. One flat term-defined bundle on a shared annual schedule. |

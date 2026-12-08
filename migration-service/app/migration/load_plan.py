@@ -1,16 +1,25 @@
 """Quote-scoped loading, readback, and recovery for the opt-in Phase 19 path."""
+from dataclasses import dataclass, field
 import json
 import logging
 import time
 
 from app.migration import codes, status
 from app.migration.extract import CapabilityCache, soql_in
-from app.migration.load import LoadOutcome
 from app.migration.quote_plan import QuotePlan, Ramp
 from app.migration.reprice import fetch_trackers
 from app.migration.values import boolean, day, number
 from app.sf import rca, rest
 from app.sf.bulk import BulkClient
+
+
+@dataclass
+class LoadOutcome:
+    ok: bool = False
+    rca_quote_id: str | None = None
+    line_count: int = 0
+    error_code: str | None = None
+    errors: list[str] = field(default_factory=list)
 
 log = logging.getLogger("migration.phase19.load")
 

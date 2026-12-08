@@ -1,6 +1,5 @@
 """Phase 8: basic positive-flow tests for the gateway (D-50)."""
 import pytest
-from types import SimpleNamespace
 from fastapi.testclient import TestClient
 
 from app.api import main
@@ -42,18 +41,3 @@ def test_post_accepted_then_repeat_is_409(client):
 
 def test_post_without_token_is_401(client):
     assert client.post("/v1/migrations", json=BODY).status_code == 401
-
-
-def test_fixture_mode_checks_job_ownership_for_migration_and_reprice(client, monkeypatch):
-    job = BODY["jobs"][0]
-    settings = main.get_settings().model_copy(update={"phase19_fixture_quote_ids": {job["cpqQuoteId"]}})
-    monkeypatch.setattr(main, "get_settings", lambda: settings)
-    sf = SimpleNamespace(auth=SimpleNamespace(token=lambda: SimpleNamespace(org_id=BODY["orgId"])))
-    monkeypatch.setattr(main, "SalesforceClient", lambda: sf)
-    rows = [{"Id": job["jobId"], "CPQ_Quote__c": "a0zOTHER00000001AA"}]
-    monkeypatch.setattr(main.rest, "query", lambda *_: rows)
-    headers = {"Authorization": f"Bearer {token(client)}"}
-    assert client.post("/v1/migrations", json=BODY, headers=headers).status_code == 403
-    assert client.post("/v1/reprices", json={"jobIds": [job["jobId"]]}, headers=headers).status_code == 403
-    rows[0]["CPQ_Quote__c"] = job["cpqQuoteId"]
-    assert client.post("/v1/migrations", json=BODY, headers=headers).status_code == 202

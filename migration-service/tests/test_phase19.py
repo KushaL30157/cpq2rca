@@ -11,7 +11,7 @@ from app.migration.transform import transform_phase19
 from app.migration.validate import validate_phase19
 from app.sf import rest
 from app.workers import tasks
-from test_validate_transform import CPQ_ONE, CPQ_SUB, PSM_TERM, RCA_SUB, catalog, line, quote
+from quote_fixtures import CPQ_ONE, CPQ_SUB, PSM_TERM, RCA_SUB, catalog, line, quote
 
 
 class Capabilities:
@@ -45,7 +45,7 @@ def source(q=None, items=None, caps=None):
 def test_lifecycle_type_and_ordered_flag_are_provenance_with_existing_prices():
     q, lines, x = source()
     q.update(SBQQ__Type__c="Renewal", SBQQ__Ordered__c="true")
-    settings = Settings(phase19_verified_shapes={"Renewal|true|Draft|standalone"})
+    settings = Settings()
     check = validate_phase19(q, lines, x, settings)
     assert check.ok, check.error_message()
     plan = transform_phase19(q, check, "job")
@@ -57,18 +57,25 @@ def test_lifecycle_type_and_ordered_flag_are_provenance_with_existing_prices():
     assert reconcile.saved_baseline(plan.snapshot()) == plan.baseline
 
 
-def test_wildcard_enables_every_shape():
+def test_every_shape_passes_without_a_shape_list():
+    """D-150: no PHASE19_VERIFIED_SHAPES gate any more. The shape is still recorded; only the hold rules can refuse."""
     q, lines, x = source()
     q.update(SBQQ__Type__c="Amendment", SBQQ__Ordered__c="true")
-    assert not validate_phase19(q, lines, x, Settings()).ok
-    check = validate_phase19(q, lines, x, Settings(phase19_verified_shapes={"*"}))
+    check = validate_phase19(q, lines, x, Settings())
     assert check.ok, check.error_message()
+    assert check.shape == "Amendment|true|Draft|standalone"
+
+
+def test_attribute_crosswalk_setting_is_quote_attribute_mappings():
+    settings = Settings(quote_attribute_mappings={CPQ_SUB: {"SBQQ__Discount__c": {"definition_id": "0tjX"}}})
+    assert settings.quote_attribute_mappings[CPQ_SUB]["SBQQ__Discount__c"].definition_id == "0tjX"
+    assert not any(name.startswith("phase19_") for name in Settings.model_fields)
 
 
 def test_group_hold_precedes_target_write_when_membership_is_unreadable():
     q, lines, x = source(caps=Capabilities({"SBQQ__QuoteLineGroup__c", "SBQQ__QuoteLine__c.SBQQ__Group__c"}))
     q["SBQQ__LineItemsGrouped__c"] = "true"
-    check = validate_phase19(q, lines, x, Settings(phase19_verified_shapes={"Quote|false|Draft|group"}))
+    check = validate_phase19(q, lines, x, Settings())
     assert check.error_code == codes.SOURCE_ACCESS_MISSING
     assert "SBQQ__Group__c" in check.error_message()
 
@@ -78,7 +85,7 @@ def test_long_term_uses_base_period_price_and_keeps_whole_term_audit_amount():
     q["SBQQ__NetAmount__c"] = "240"
     lines = [dict(lines[0], SBQQ__SubscriptionTerm__c="24", SBQQ__Quantity__c="1", SBQQ__EffectiveQuantity__c="1",
                   SBQQ__NetPrice__c="240", SBQQ__NetTotal__c="240")]
-    check = validate_phase19(q, lines, x, Settings(phase19_verified_shapes={"Quote|false|Draft|long-term"}))
+    check = validate_phase19(q, lines, x, Settings())
     assert check.ok, check.error_message()
     plan = transform_phase19(q, check, "job")
     assert plan.lines["one"]["UnitPrice"] == "120"
@@ -89,7 +96,7 @@ def test_long_term_uses_base_period_price_and_keeps_whole_term_audit_amount():
 def test_quantity_fallback_does_not_hide_a_signed_change():
     q, lines, x = source()
     lines[0]["SBQQ__EffectiveQuantity__c"] = "-3"
-    check = validate_phase19(q, lines, x, Settings(phase19_verified_shapes={"Quote|false|Draft|standalone"}))
+    check = validate_phase19(q, lines, x, Settings())
     assert check.error_code == codes.QUOTE_DATA_NOT_RECONCILABLE
     assert check.errors[0].line_id == "one"
 
@@ -107,7 +114,7 @@ def test_ramp_preflight_requires_catalog_eligibility_and_keeps_segment_labels():
                    SBQQ__EffectiveEndDate__c=end, SBQQ__SegmentLabel__c=label)
     q, rows, x = source(q, rows)
     q["SBQQ__NetAmount__c"] = "500"
-    settings = Settings(phase19_verified_shapes={"Quote|false|Draft|ramp"})
+    settings = Settings()
     blocked = validate_phase19(q, rows, x, settings)
     assert blocked.error_code == codes.STRUCTURE_NOT_SUPPORTED
     assert "Product2.CanRamp" in blocked.error_message()
@@ -176,7 +183,7 @@ def test_reconcile_waits_for_fresh_prices_and_reports_drift(monkeypatch):
 
 def test_confirmed_reprice_with_price_drift_only_changes_reprice_status(monkeypatch):
     q, lines, x = source()
-    check = validate_phase19(q, lines, x, Settings(phase19_verified_shapes={"Quote|false|Draft|standalone"}))
+    check = validate_phase19(q, lines, x, Settings())
     plan = transform_phase19(q, check, "job")
     monkeypatch.setattr(tasks, "select_reprice_jobs", lambda *args: [{
         "Id": "job", "RCA_Quote__c": "q", "Mapping_Snapshot__c": plan.snapshot(),
