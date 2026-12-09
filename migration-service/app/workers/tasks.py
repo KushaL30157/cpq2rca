@@ -11,6 +11,7 @@ import httpx
 
 from app.api.schemas import MigrationRequest
 from app.core.config import get_settings
+from app.mappings.apply import MappingSet, for_run
 from app.migration import amendment_quote, codes, reconcile, reprice, status
 from app.migration.values import text
 from app.sf import rest
@@ -32,8 +33,15 @@ def run_batch(request: MigrationRequest, request_id: str) -> None:
     log.info("batch %s request %s: %d jobs in %d chunk(s)", request.batchId, request_id, len(jobs), len(chunks))
     bulk = BulkClient()
     capabilities = CapabilityCache(bulk.sf)
+    # Phase 36 (D-154): custom mappings, from the service's in-memory copy, re-validated once for the whole batch.
+    # An invalid one is skipped (noted in the job snapshots); custom mappings never fail a job.
+    mappings = for_run(capabilities, "quote", s)
+    if mappings:
+        log.info("batch %s: %d custom mapping(s) applied, %d skipped", request.batchId, len(mappings.mappings),
+                 len(mappings.skipped))
     for n, chunk in enumerate(chunks, start=1):
-        migrate_chunk(request.batchId, f"{request_id}-{n}", [j.model_dump() for j in chunk], bulk, capabilities)
+        migrate_chunk(request.batchId, f"{request_id}-{n}", [j.model_dump() for j in chunk], bulk, capabilities,
+                      mappings)
     # Separate reprice run after the whole batch (Phase 15/16). It never changes the job or batch migration status;
     # it has its own batch fields Reprice_Status__c / Reprice_Started_At__c / Reprice_Completed_At__c.
     if not s.reprice_enabled:
@@ -186,7 +194,7 @@ def run_reprice(key: str, batch_id: str | None = None, job_ids: list[str] | None
         log.info("reprice %s finished: %s (batch reprice status %s)", key, counts, batch_final if batch_id else "-")
 
 
-def _load_phase19(bulk, extracted, checks, job_by_quote, finalize) -> None:
+def _load_phase19(bulk, extracted, checks, job_by_quote, finalize, mappings: MappingSet | None = None) -> None:
     sf = bulk.sf
     job_ids = [job_by_quote[qid] for qid in checks]
     if not job_ids:
@@ -201,6 +209,9 @@ def _load_phase19(bulk, extracted, checks, job_by_quote, finalize) -> None:
                   "Source_Line_Count__c": len(extracted.lines[qid])}
         try:
             plan = transform_phase19(extracted.quotes[qid], check, job_id)
+            if mappings:
+                lines_by_id = {line["Id"]: line for line in extracted.lines.get(qid, [])}
+                mappings.apply_quote_plan(plan, extracted.quotes[qid], lines_by_id)
             issues = target_access_errors(plan, extracted.capabilities)
             if issues:
                 result.update(Error_Code__c=codes.TARGET_ACCESS_MISSING, Error_Message__c=", ".join(issues))
@@ -225,7 +236,9 @@ def _load_phase19(bulk, extracted, checks, job_by_quote, finalize) -> None:
 
 
 def migrate_chunk(batch_id: str, chunk_id: str, jobs: list[dict], bulk: BulkClient | None = None,
-                  capabilities: CapabilityCache | None = None) -> None:
+                  capabilities: CapabilityCache | None = None, mappings: MappingSet | None = None) -> None:
+    """mappings (Phase 36): the batch's custom mappings (for_run); empty = exactly the built-in migration."""
+    mappings = mappings or MappingSet()
     bulk = bulk or BulkClient()
     sf = bulk.sf
     job_by_quote = {j["cpqQuoteId"]: j["jobId"] for j in jobs}
@@ -243,7 +256,8 @@ def migrate_chunk(batch_id: str, chunk_id: str, jobs: list[dict], bulk: BulkClie
         # 1. EXTRACT
         settings = get_settings()
         capabilities = capabilities or CapabilityCache(sf)
-        extracted = extract(bulk, list(job_by_quote), capabilities, settings)
+        extra = {obj: mappings.source_fields(obj) for obj in ("SBQQ__Quote__c", "SBQQ__QuoteLine__c")}
+        extracted = extract(bulk, list(job_by_quote), capabilities, settings, extra)
         quotes, lines_by_quote, catalog = extracted.quotes, extracted.lines, extracted.catalog
         query_jobs = extracted.query_jobs
         log.info("chunk %s extracted %d quotes, %d lines; query jobs %s", chunk_id, len(quotes),
@@ -254,7 +268,7 @@ def migrate_chunk(batch_id: str, chunk_id: str, jobs: list[dict], bulk: BulkClie
                        if text((quotes.get(qid) or {}).get("SBQQ__Type__c")) == "Amendment"}
                       if settings.quote_amendment_enabled else {})
         if amendments:
-            amendment_quote.migrate(sf, amendments, quotes, catalog, finalize)
+            amendment_quote.migrate(sf, amendments, quotes, catalog, finalize, mappings)
             job_by_quote = {qid: job for qid, job in job_by_quote.items() if qid not in amendments}
 
         # 2. VALIDATE
@@ -282,7 +296,7 @@ def migrate_chunk(batch_id: str, chunk_id: str, jobs: list[dict], bulk: BulkClie
         finalize(failed)
         log.info("chunk %s validation: %d ok, %d failed", chunk_id, len(checks), len(failed))
 
-        _load_phase19(bulk, extracted, checks, job_by_quote, finalize)
+        _load_phase19(bulk, extracted, checks, job_by_quote, finalize, mappings)
     except Exception as e:   # no retries inside the worker; fail whatever is still open
         log.exception("chunk %s failed unexpectedly", chunk_id)
         try:

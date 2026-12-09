@@ -66,6 +66,13 @@ class QuotePlan:
     attributes: dict[str, list[dict]] = field(default_factory=dict)
     ramps: list[Ramp] = field(default_factory=list)
     bundle_segments: list[list[str]] = field(default_factory=list)
+    # Phase 36 (D-154): custom mappings applied to this plan, {"mappings": [...], "fields": {sobject: [field]},
+    # "skipped": [...]}; None when there are none (the plan and its snapshot are then exactly the built-in ones).
+    custom: dict | None = None
+
+    def custom_fields(self, sobject: str) -> set[str]:
+        """Custom-mapped fields: written, never read back or compared (D-154)."""
+        return set(((self.custom or {}).get("fields") or {}).get(sobject, []))
 
     def snapshot(self, target_ids: dict[str, str] | None = None) -> str:
         # The recovery payload contains identities and mapped values only.
@@ -83,6 +90,10 @@ class QuotePlan:
             },
             "price": self.baseline.as_dict(),
         }
+        if self.custom:
+            payload["customMappings"] = self.custom["mappings"]
+            if self.custom.get("skipped"):
+                payload["customMappingsSkipped"] = self.custom["skipped"]
         if self.bundle_segments:
             payload["topology"]["bundleSegments"] = self.bundle_segments
             if target_ids is not None:

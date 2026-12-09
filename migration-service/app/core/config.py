@@ -57,6 +57,11 @@ class Settings(BaseSettings):
     # Quotes of type 'Quote' are never affected.
     quote_amendment_enabled: bool = False
 
+    # Phase 36: custom CPQ -> RCA field mappings added from the console (Migration_Field_Mapping__c, D-152/D-153).
+    # Off = the Review Mapping screen shows the built-in mapping only and the candidate / validate / add / deactivate /
+    # delete / reload endpoints answer 403.
+    custom_mappings_enabled: bool = False
+
     # Reprice after each batch (Phase 15): Place Sales Transaction, Force pricing, configuration skipped (D-77/D-78)
     reprice_enabled: bool = True
     reprice_concurrency: int = 5          # quotes repriced in parallel (no Opportunity grouping, D-89)

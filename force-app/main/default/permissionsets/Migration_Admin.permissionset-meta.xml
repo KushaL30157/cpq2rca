@@ -300,6 +300,22 @@
         <field>Migration_Job__c.Mapping_Snapshot__c</field>
         <readable>true</readable>
     </fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Field_Mapping__c.Migration__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Field_Mapping__c.Pair__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Field_Mapping__c.Mapping_Type__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Field_Mapping__c.Source_Object__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Field_Mapping__c.Source_Field__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Field_Mapping__c.Target_Object__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Field_Mapping__c.Target_Field__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Field_Mapping__c.Constant_Value__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Field_Mapping__c.Description__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Field_Mapping__c.Unique_Key__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Field_Mapping__c.Active__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Field_Mapping__c.Requested_By__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Field_Mapping__c.Requested_At__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Field_Mapping__c.Deactivated_By__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Field_Mapping__c.Deactivated_At__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Field_Mapping__c.Validation_Snapshot__c</field><readable>true</readable></fieldPermissions>
     <hasActivationRequired>false</hasActivationRequired>
     <label>Migration Admin</label>
     <objectPermissions>
@@ -320,6 +336,7 @@
         <object>Migration_Job__c</object>
         <viewAllRecords>true</viewAllRecords>
     </objectPermissions>
+    <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Migration_Field_Mapping__c</object><viewAllRecords>true</viewAllRecords></objectPermissions>
     <tabSettings>
         <tab>Migration_Batch__c</tab>
         <visibility>Visible</visibility>

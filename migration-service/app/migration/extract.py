@@ -85,7 +85,9 @@ class ExtractedChunk:
 
 
 def extract(bulk: BulkClient, cpq_quote_ids: list[str], capabilities: CapabilityCache | None = None,
-            settings: Settings | None = None) -> ExtractedChunk:
+            settings: Settings | None = None, extra: dict[str, list[str]] | None = None) -> ExtractedChunk:
+    """extra (Phase 36): custom-mapping source fields per CPQ object, added to the quote and line queries."""
+    extra = extra or {}
     job_ids: list[str] = []
 
     def q(soql: str) -> list[dict]:
@@ -102,6 +104,8 @@ def extract(bulk: BulkClient, cpq_quote_ids: list[str], capabilities: Capability
     mappings = settings.quote_attribute_mappings if settings else {}
     attribute_fields = {key for values in mappings.values() for key in values}
     line_fields = list(dict.fromkeys(line_fields + available("SBQQ__QuoteLine__c", sorted(attribute_fields))))
+    quote_fields = list(dict.fromkeys(quote_fields + extra.get("SBQQ__Quote__c", [])))
+    line_fields = list(dict.fromkeys(line_fields + extra.get("SBQQ__QuoteLine__c", [])))
     quotes = q(f"SELECT {', '.join(quote_fields)} FROM SBQQ__Quote__c WHERE Id IN {ids}")
     lines = q(f"SELECT {', '.join(line_fields)} FROM SBQQ__QuoteLine__c WHERE SBQQ__Quote__c IN {ids}")
     owner = ", Migration_Job__c" if capabilities else ""

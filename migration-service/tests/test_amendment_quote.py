@@ -116,7 +116,7 @@ def _chunk(monkeypatch, enabled):
     for name in ("set_batch", "set_stage"):
         monkeypatch.setattr(tasks.status, name, lambda *a, **k: None)
     monkeypatch.setattr(tasks.status, "finish_batch", lambda *a: "Completed")
-    monkeypatch.setattr(tasks.amendment_quote, "migrate", lambda sf, jobs, quotes, cat, finalize: (
+    monkeypatch.setattr(tasks.amendment_quote, "migrate", lambda sf, jobs, quotes, cat, finalize, mappings=None: (
         calls.append(dict(jobs)), finalize([{"Id": j, "Status__c": "Succeeded"} for j in jobs.values()])))
     jobs = [{"cpqQuoteId": plain["Id"], "jobId": "JOB-PLAIN"}, {"cpqQuoteId": QID, "jobId": "JOB-AMEND"}]
     tasks.migrate_chunk("BATCH", "c-1", jobs, bulk=SimpleNamespace(sf=None), capabilities=SimpleNamespace())

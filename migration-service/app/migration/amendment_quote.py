@@ -57,17 +57,23 @@ class AmendmentQuotePlan:
     lines: list[dict]          # {"source", "action" (Amend|Cancel|Add), "asset", "code", "record"}
     baseline: PriceBaseline
     rca_contract: str
+    custom: dict | None = None      # Phase 36: {"mappings": [...], "skipped": [...]}, None when none (never read back)
 
     def snapshot(self) -> str:
         # "version" first: a basic-mode retry only treats snapshots starting with {"price" as Phase 19 journals.
-        return json.dumps({
+        payload = {
             "version": SNAPSHOT_VERSION,
             "source": {"id": self.header["Legacy_Quote__c"], "type": "Amendment", "ordered": False},
             "shape": "amendment-quote",
             "amendment": {"contract": self.rca_contract,
                           "lines": [{k: ln[k] for k in ("source", "action", "asset", "code")} for ln in self.lines]},
             "price": self.baseline.as_dict(),
-        }, indent=1)
+        }
+        if self.custom:
+            payload["customMappings"] = self.custom["mappings"]
+            if self.custom.get("skipped"):
+                payload["customMappingsSkipped"] = self.custom["skipped"]
+        return json.dumps(payload, indent=1)
 
 
 def get(row: dict, path: str):
@@ -83,10 +89,12 @@ def dec(v) -> Decimal | None:
 
 # ---------------------------------------------------------------- Salesforce reads
 
-def fetch(sf: SalesforceClient, quote_ids: list[str]) -> tuple[dict[str, dict], dict[str, list[dict]]]:
+def fetch(sf: SalesforceClient, quote_ids: list[str], extra_line_fields: list[str] | None = None
+          ) -> tuple[dict[str, dict], dict[str, list[dict]]]:
     quotes = {q["Id"]: q for q in rest.query(sf, f"SELECT {', '.join(QUOTE_FIELDS)} FROM SBQQ__Quote__c WHERE Id IN {soql_in(quote_ids)}")}
     lines: dict[str, list[dict]] = {qid: [] for qid in quotes}
-    for ln in rest.query(sf, f"SELECT {', '.join(LINE_FIELDS)} FROM SBQQ__QuoteLine__c WHERE SBQQ__Quote__c IN {soql_in(quote_ids)} "
+    line_fields = list(dict.fromkeys(LINE_FIELDS + list(extra_line_fields or [])))   # Phase 36: custom source fields
+    for ln in rest.query(sf, f"SELECT {', '.join(line_fields)} FROM SBQQ__QuoteLine__c WHERE SBQQ__Quote__c IN {soql_in(quote_ids)} "
                              "ORDER BY SBQQ__Number__c"):
         lines[ln["SBQQ__Quote__c"]].append(ln)
     return quotes, lines
@@ -153,7 +161,7 @@ def discover(sf: SalesforceClient, quote: dict, lines: list[dict]) -> Lineage:
 # ---------------------------------------------------------------- pure planning
 
 def build(quote: dict, lines: list[dict], extracted_quote: dict, lineage: Lineage, catalog: Catalog,
-          job_id: str) -> tuple[AmendmentQuotePlan | None, list[QuoteError]]:
+          job_id: str, mappings=None) -> tuple[AmendmentQuotePlan | None, list[QuoteError]]:
     """quote / lines: REST rows (fetch). extracted_quote: the basic Bulk extract row, for the header (transform_quote)."""
     errors: list[QuoteError] = []
     err = lambda code, msg, line=None: errors.append(QuoteError(code, msg, line))  # noqa: E731
@@ -274,13 +282,21 @@ def build(quote: dict, lines: list[dict], extracted_quote: dict, lineage: Lineag
     header.pop("Adjustment__c", None)
     header.update(ContractId=lineage.rca_contract, IsMigrated__c=False, Name=quote_name(extracted_quote))
     header = {k: v for k, v in header.items() if v is not None}
+    skipped: list[str] = []
+    if mappings:                                          # Phase 36: custom values (header from the Bulk extract row)
+        header.update(mappings.values("quote", extracted_quote, skipped=skipped))
+    by_id = {ln["Id"]: ln for ln in lines}
     out = []
     for p in planned:
         final = (Decimal(str(p["pin"])) / Decimal(str(p["record"]["Quantity"]))).quantize(CENT, ROUND_HALF_UP)
         record = {**{k: v for k, v in p["record"].items() if v is not None}, "Legacy_Quote_Line__c": p["source"],
                   **pin_fields(p["pin"], p["record"]["Quantity"]), "CPQ_Final_Price__c": float(final)}
+        if mappings:                                      # every planned line, Cancel lines included
+            record.update(mappings.values("quote_line", by_id.get(p["source"], {}), skipped=skipped))
         out.append({"source": p["source"], "action": p["action"], "asset": p["asset"], "code": p["code"], "record": record})
-    return AmendmentQuotePlan(header, out, PriceBaseline(currency, scale, subtotal, totals), lineage.rca_contract), []
+    custom = mappings.summary(("quote", "quote_line"), skipped) if mappings else None
+    return AmendmentQuotePlan(header, out, PriceBaseline(currency, scale, subtotal, totals), lineage.rca_contract,
+                              custom), []
 
 
 def _start_unit_price(ln: dict, recurring: bool) -> Decimal:
@@ -330,9 +346,10 @@ def _delete(sf: SalesforceClient, record_id: str) -> None:
 # ---------------------------------------------------------------- worker step
 
 def migrate(sf: SalesforceClient, job_by_quote: dict[str, str], extracted_quotes: dict[str, dict], catalog: Catalog,
-            finalize) -> None:
-    """Validate, plan and load the chunk's CPQ amendment quotes; writes every job's final status through finalize."""
-    quotes, lines = fetch(sf, list(job_by_quote))
+            finalize, mappings=None) -> None:
+    """Validate, plan and load the chunk's CPQ amendment quotes; writes every job's final status through finalize.
+    mappings (Phase 36): the batch's custom mappings, applied to the header and every line."""
+    quotes, lines = fetch(sf, list(job_by_quote), mappings.source_fields("SBQQ__QuoteLine__c") if mappings else None)
     for qid, job_id in job_by_quote.items():
         result = {"Id": job_id, "Status__c": "Failed", "Migrated_Line_Count__c": 0,
                   "Source_Line_Count__c": len(lines.get(qid, []))}
@@ -342,7 +359,7 @@ def migrate(sf: SalesforceClient, job_by_quote: dict[str, str], extracted_quotes
             else:
                 status.set_stage(sf, [job_id], "Transforming")
                 plan, errors = build(quotes[qid], lines[qid], extracted_quotes[qid], discover(sf, quotes[qid], lines[qid]),
-                                     catalog, job_id)
+                                     catalog, job_id, mappings)
                 if errors:
                     check = QuoteCheck(errors=errors)
                     result.update(Error_Code__c=check.error_code, Error_Message__c=check.error_message())
