@@ -89,6 +89,16 @@ Every successful quote has reprice status `Succeeded`, with an exact line-by-lin
 3. **Ordered quotes (D-100).** TQ-12 migrates as a new RCA quote. If its contract is also migrated on the Contracts
    tab, the same business exists twice in RCA. The console doesn't prevent that.
 
+### Phase 36 run with custom mappings (9 December 2026)
+
+The whole catalog was re-seeded and run with six test custom mappings active (details in
+[Phase 36](phases/Phase-36-Mapping-Review-And-Custom-Mappings.md#10-live-results-cpq2rca)).
+
+- Contracts batch a1MdN00000831arUAA and quotes batch a1MdN00000832jpUAA: every case ended as expected above.
+- The custom values were on every RCA record they apply to. The mappings were deactivated afterwards.
+- `seed.py` stopped at its 120-round limit before the four amendment quotes (TQ-05/06/07/11) were created.
+  `seed.py --loop` finished them in 13 rounds.
+
 ## How to demonstrate
 
 **Order matters.** Migrate the contracts before the quotes. If you migrate TQ-05 to TQ-07 before their base
@@ -120,7 +130,8 @@ migration-service\.venv\Scripts\python.exe scripts\showcase\run_cases.py report 
 ```
 
 - `seed.py` (`seed.apex`, `seed_quotes.apex`, then the `advance.apex` / `changes.apex` lifecycle loop) is
-  idempotent: a re-run continues where it stopped.
+  idempotent: a re-run continues where it stopped. If it ends at its 120-round limit before the amendment quotes
+  exist, run `seed.py --loop` to finish.
 - `run_cases.py` calls the same Apex methods as the console buttons. `run_cases.py wait <batchId>` resumes watching
   a batch.
 - Without `--showcase`, `cleanup.py` deletes the data of the other `MIGTEST%` accounts and leaves the showcase alone.

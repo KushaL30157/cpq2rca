@@ -144,6 +144,52 @@ reload also answer 403 for another org.
   catalog against the code, the rules, the endpoints, and applying the mappings to quote, amendment quote,
   contract, MDQ and amendment order plans.
 - **Apex:** `MappingReviewControllerTest`, 11 tests.
-- **Live, quote catalog with three test mappings:** see section 10.
+- **Live, the whole showcase catalog with six test mappings:** see section 10.
 
 ## 10. Live results (cpq2rca)
+
+Run on 9 December 2026. The showcase was cleaned and re-seeded, then the whole catalog was run
+([TEST-CASES.md](../TEST-CASES.md)) with `CUSTOM_MAPPINGS_ENABLED=true` and six test mappings active:
+
+| Mapping | RCA field | Value |
+|---|---|---|
+| MFM-0004 | `Quote.Description` | Field Copy of `SBQQ__Quote__c.Name` |
+| MFM-0005 | `QuoteLineItem.Description` | Constant "Migrated by the Phase 36 live test" |
+| MFM-0006 | `QuoteLineItem.UnitCost` | Field Copy of `SBQQ__QuoteLine__c.SBQQ__Number__c` |
+| MFM-0007 | `Contract.SpecialTerms` | Field Copy of `Contract.ContractNumber` |
+| MFM-0008 | `Order.Description` | Constant "Migrated by the Phase 36 live test" |
+| MFM-0009 | `OrderItem.Description` | Constant "Migrated by the Phase 36 live test" |
+
+**Results: identical to the run without custom mappings.**
+
+- **Contracts** (batch a1MdN00000831arUAA):
+  - TC-01..08 and the three TQ base contracts succeeded with Amount Variance 0.
+  - TC-09 failed with `UNMAPPED_PRODUCT` and TC-10 with `RAMPED_BUNDLE_NOT_SUPPORTED`, as expected.
+- **Quotes** (batch a1MdN00000832jpUAA):
+  - The 19 expected quotes succeeded and repriced with `Succeeded`, the amendment quotes TQ-05..07 included.
+  - TQ-10, TQ-11, TQ-22 and TQ-23 failed with their expected codes.
+  - The 16 quotes migrated in an earlier batch the same day were re-migrated in place.
+
+**Values written (checked with SOQL):**
+
+- **Contracts:** all 11 RCA contracts have `SpecialTerms` = their CPQ contract number.
+- **Orders:** all 18 orders have the constant `Description`, the 7 amendment orders included.
+- **Order products:** all 23 have the constant, including:
+  - the Amend and Cancel lines;
+  - the three MDQ ramp segments of TC-08.
+- **Quote lines:** all 42 have `Description` and `UnitCost`, including:
+  - the ramp and bundle segments;
+  - the Cancel line of TQ-07, with UnitCost = the CPQ line number.
+- **`Quote.Description`:** an org automation overwrites it with "Claude-Description Added" on every quote. Custom
+  fields are not read back (section 6), so the jobs still succeeded.
+- **Job snapshots:** every job's `Mapping_Snapshot__c` lists the mappings under `customMappings`. None has
+  `customMappingsSkipped`.
+
+**Not covered by the showcase:**
+
+- **"No change" parents:** no showcase contract has a bundle on an amendment order, so a "no change" parent line
+  isn't covered live. It is covered offline in `test_mapping_apply.py`.
+- **Skipped mappings:** skipping an invalid mapping or a value the field can't hold is also covered offline only.
+
+**After the run:** MFM-0004..0009 were deactivated through the service, so no custom mapping is active.
+`CUSTOM_MAPPINGS_ENABLED` is still `true` in `migration-service/.env`.
