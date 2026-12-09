@@ -26,7 +26,7 @@ Shape keys have the form `Type|ordered|Status|features`, for example `Quote|fals
 |---|---|---|---|---|
 | A1 | One-time + 12-month subscription, line discount | TQ-01 to TQ-04 | ✅ | `standalone` |
 | A2 | One subscription, 24 or 36 months (whole years) | TQ-13 | ✅ | `long-term` |
-| A3 | Amendment, Renewal, Re-Quote; ordered or not | TQ-12 (ordered Quote) | ✅ | D-100: migrated as a new RCA quote; type and ordered flag kept on the job. Risk: an ordered quote plus its migrated contract gives the business twice in RCA. Unordered **Amendment** quotes take the Phase 34 path instead (A17) |
+| A3 | Amendment, Renewal, Re-Quote; ordered or not | TQ-12 (ordered Quote) | ✅ unordered / ➖ ordered | D-100: an unordered quote of any type migrates as a new RCA quote; type and ordered flag kept on the job. Unordered **Amendment** quotes take the Phase 34 path instead (A17). **Ordered** quotes of any type are not listed and fail with `ALREADY_ORDERED` if submitted; they migrate with their contract (D-156) |
 | A4 | Non-whole-year term (for example 6, 18 or 30 months) | TQ-22 (18 months) | ⛔ | `QUOTE_DATA_NOT_RECONCILABLE`: only whole-year annual normalisation. Phase 21 tried and reverted (D-109): CPQ prorates by months, RCA by days (6 months: 50.00 vs 49.59). Proven for 18 months; the code holds only terms over 12 months, so a 6-month term is not held and may show `PRICE_DRIFT` (untested) |
 | A5 | Term in non-whole months, or a prorated partial period | — | ⛔ | `QUOTE_DATA_NOT_RECONCILABLE`. Reverted with Phase 21 (D-109) |
 | A6 | Optional line (`SBQQ__Optional__c`) | — | ⛔ | `STRUCTURE_NOT_SUPPORTED` |

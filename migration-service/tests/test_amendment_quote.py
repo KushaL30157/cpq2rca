@@ -126,7 +126,7 @@ def _chunk(monkeypatch, enabled):
 def test_switch_off_sends_amendment_quotes_to_the_quote_validator(monkeypatch):
     calls, updates, validated = _chunk(monkeypatch, enabled=False)
     assert calls == []
-    assert sorted(validated) == sorted(["a0zPLAIN0000001AAA", QID])      # D-100: every type goes through validate_phase19
+    assert sorted(validated) == sorted(["a0zPLAIN0000001AAA", QID])      # D-100: every type goes through validate_phase19 (which refuses an ordered one, D-156)
     assert updates["JOB-AMEND"]["Error_Code__c"] == codes.NO_LINES
 
 

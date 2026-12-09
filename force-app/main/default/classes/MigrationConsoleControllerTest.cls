@@ -52,7 +52,7 @@ private class MigrationConsoleControllerTest {
     }
 
     @IsTest
-    static void getQuotesListsUnorderedAmendmentQuotes() {
+    static void getQuotesListsOnlyUnorderedQuotesAndAmendments() {
         Account acc = new Account(Name = 'CTRLTEST Amend');
         insert acc;
         SBQQ.TriggerControl.disable();
@@ -60,14 +60,56 @@ private class MigrationConsoleControllerTest {
             insert new List<SBQQ__Quote__c>{
                 new SBQQ__Quote__c(SBQQ__Type__c = 'Amendment', SBQQ__Status__c = 'Draft', SBQQ__Account__c = acc.Id),
                 new SBQQ__Quote__c(SBQQ__Type__c = 'Amendment', SBQQ__Status__c = 'Draft', SBQQ__Account__c = acc.Id, SBQQ__Ordered__c = true),
-                new SBQQ__Quote__c(SBQQ__Type__c = 'Renewal', SBQQ__Status__c = 'Draft', SBQQ__Account__c = acc.Id)
+                new SBQQ__Quote__c(SBQQ__Type__c = 'Renewal', SBQQ__Status__c = 'Draft', SBQQ__Account__c = acc.Id),
+                new SBQQ__Quote__c(SBQQ__Type__c = 'Quote', SBQQ__Status__c = 'Draft', SBQQ__Account__c = acc.Id),
+                new SBQQ__Quote__c(SBQQ__Type__c = 'Quote', SBQQ__Status__c = 'Draft', SBQQ__Account__c = acc.Id, SBQQ__Ordered__c = true)
             };
         } finally {
             SBQQ.TriggerControl.enable();
         }
         List<MigrationConsoleController.QuoteRow> rows = MigrationConsoleController.getQuotes(null, acc.Id, 'All', null, false);
-        Assert.areEqual(1, rows.size(), 'Only the unordered amendment quote is listed');
-        Assert.areEqual('Amendment', rows[0].type);
+        Assert.areEqual(2, rows.size(), 'Phase 37 (D-156): only the unordered Quote and Amendment are listed');
+        Set<String> types = new Set<String>();
+        for (MigrationConsoleController.QuoteRow r : rows) { types.add(r.type); }
+        Assert.areEqual(new Set<String>{ 'Quote', 'Amendment' }, types);
+    }
+
+    static Id orderedQuote(String status) {
+        Id accId = [SELECT Id FROM Account WHERE Name = 'CTRLTEST Account'].Id;
+        SBQQ__Quote__c q = new SBQQ__Quote__c(SBQQ__Type__c = 'Quote', SBQQ__Status__c = status, SBQQ__Account__c = accId,
+            SBQQ__Ordered__c = true);
+        SBQQ.TriggerControl.disable();
+        try { insert q; } finally { SBQQ.TriggerControl.enable(); }
+        return q.Id;
+    }
+
+    @IsTest
+    static void startMigrationQueuesOrderedQuoteAndKeepsItsRcaQuote() {
+        // D-156: no rejection; the ordered quote is queued with the others and the service fails only its job
+        // (ALREADY_ORDERED). The RCA quote migrated from it earlier is not deleted for a re-migration (D-108).
+        accept();
+        Id ordered = orderedQuote('Draft');
+        List<Id> ids = draftQuoteIds();             // the two unordered Draft quotes and the ordered one
+        Assert.areEqual(3, ids.size());
+        Quote rca = new Quote(Name = 'CTRLTEST RCA', Pricebook2Id = Test.getStandardPricebookId(), Legacy_Quote__c = String.valueOf(ordered),
+            IsMigrated__c = true);
+        insert rca;
+        Migration_Batch__c b = new Migration_Batch__c(Status__c = 'Completed');
+        insert b;
+        Migration_Job__c j = new Migration_Job__c(Migration_Batch__c = b.Id, CPQ_Quote__c = ordered, Idempotency_Key__c = String.valueOf(ordered),
+            Status__c = 'Succeeded', Attempt__c = 1, RCA_Quote__c = rca.Id);
+        insert j;
+
+        Test.startTest();
+        Id batchId = MigrationConsoleController.startMigration(ids);
+        Test.stopTest();
+
+        Assert.areEqual(3, [SELECT COUNT() FROM Migration_Job__c WHERE Migration_Batch__c = :batchId], 'every selected quote is queued');
+        Migration_Job__c after = [SELECT Status__c, Attempt__c, RCA_Quote__c FROM Migration_Job__c WHERE Id = :j.Id];
+        Assert.areEqual('Queued', after.Status__c);
+        Assert.areEqual(2, after.Attempt__c);
+        Assert.areEqual(rca.Id, after.RCA_Quote__c);
+        Assert.areEqual(1, [SELECT COUNT() FROM Quote WHERE Id = :rca.Id], 'the RCA quote migrated earlier is kept');
     }
 
     @IsTest

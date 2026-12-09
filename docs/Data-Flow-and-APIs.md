@@ -31,7 +31,7 @@ Code: [workers/tasks.py](../migration-service/app/workers/tasks.py) (`migrate_ch
 
 ## 2. Validate and transform (pure; no API calls)
 - **Validate** (`validate_phase19`, the only quote path since D-150; the original basic rules are in [Phase 10](phases/Phase-10-Validate-Transform.md)):
-  - every quote type and ordered state is accepted (D-100); multi-year MDQ, bundles, groups and attributes are supported ([Quote-Structure-Coverage](Quote-Structure-Coverage.md))
+  - every unordered quote type is accepted (D-100); an ordered quote fails first with `ALREADY_ORDERED`, as it migrates with its contract (D-156); multi-year MDQ, bundles, groups and attributes are supported ([Quote-Structure-Coverage](Quote-Structure-Coverage.md))
   - `NO_LINES`, `ALREADY_MIGRATED`; unsupported structures → `STRUCTURE_NOT_SUPPORTED`; totals that can't be rebuilt → `QUOTE_DATA_NOT_RECONCILABLE`; missing read/create access → `SOURCE_ACCESS_MISSING` / `TARGET_ACCESS_MISSING`
   - Draft amendment quotes take the Phase 34 path when `QUOTE_AMENDMENT_ENABLED` is on (`ALREADY_ORDERED`, `CONTRACT_NOT_MIGRATED`, `ASSET_NOT_FOUND`)
   - product match (legacy link → a unique name) → `PRODUCT_NOT_MAPPED`

@@ -3,6 +3,8 @@ from datetime import datetime
 from decimal import Decimal
 from types import SimpleNamespace
 
+import pytest
+
 from app.core.config import Settings
 from app.migration import codes, reconcile, reprice
 from app.migration.extract import CapabilityCache, ExtractedChunk, extract
@@ -44,7 +46,7 @@ def source(q=None, items=None, caps=None):
 
 def test_lifecycle_type_and_ordered_flag_are_provenance_with_existing_prices():
     q, lines, x = source()
-    q.update(SBQQ__Type__c="Renewal", SBQQ__Ordered__c="true")
+    q.update(SBQQ__Type__c="Renewal", SBQQ__Ordered__c="false")
     settings = Settings()
     check = validate_phase19(q, lines, x, settings)
     assert check.ok, check.error_message()
@@ -53,17 +55,29 @@ def test_lifecycle_type_and_ordered_flag_are_provenance_with_existing_prices():
     assert plan.lines["one"]["UnitPrice"] == "90"
     assert plan.lines["one"]["CPQ_Discount__c"] == "10"
     assert "ListPrice" not in plan.lines["one"]
-    assert json.loads(plan.snapshot())["source"] == {"id": q["Id"], "ordered": True, "type": "Renewal"}
+    assert json.loads(plan.snapshot())["source"] == {"id": q["Id"], "ordered": False, "type": "Renewal"}
     assert reconcile.saved_baseline(plan.snapshot()) == plan.baseline
+
+
+@pytest.mark.parametrize("quote_type", ["Quote", "Renewal", "Amendment", "Re-Quote"])
+def test_ordered_quote_of_any_type_is_refused(quote_type):
+    """D-156: an ordered quote is migrated with its contract, never as a quote; nothing else is checked."""
+    q, lines, x = source()
+    q.update(SBQQ__Type__c=quote_type, SBQQ__Ordered__c="true")
+    x.catalog.migrated[q["Id"]] = True          # an RCA quote migrated from it earlier (another job): still ALREADY_ORDERED
+    check = validate_phase19(q, lines, x, Settings(), "JOB-NEW")
+    assert not check.ok
+    assert check.error_code == codes.ALREADY_ORDERED
+    assert [e.code for e in check.errors] == [codes.ALREADY_ORDERED]
 
 
 def test_every_shape_passes_without_a_shape_list():
     """D-150: no PHASE19_VERIFIED_SHAPES gate any more. The shape is still recorded; only the hold rules can refuse."""
     q, lines, x = source()
-    q.update(SBQQ__Type__c="Amendment", SBQQ__Ordered__c="true")
+    q.update(SBQQ__Type__c="Amendment", SBQQ__Ordered__c="false")
     check = validate_phase19(q, lines, x, Settings())
     assert check.ok, check.error_message()
-    assert check.shape == "Amendment|true|Draft|standalone"
+    assert check.shape == "Amendment|false|Draft|standalone"
 
 
 def test_attribute_crosswalk_setting_is_quote_attribute_mappings():
