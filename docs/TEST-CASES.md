@@ -60,7 +60,7 @@ Every successful contract has *Amount Variance* = 0.
 | TQ-09 Flat bundle (parent + option) [C] | Q-00741 | ✅ | 110.00 | 110.00 | 00001669 | |
 | TQ-10 Unmapped product [A16] | Q-00742 | ❌ known | 200.00 | — | — | `PRODUCT_NOT_MAPPED` |
 | TQ-11 Amendment quote, base contract not migrated | Q-00766 | ❌ known | 250.00 | — | — | `CONTRACT_NOT_MIGRATED`: migrate the contract first |
-| TQ-12 Ordered quote [A3] | Q-00744 | ✅ | 1,000.00 | 1,000.00 | 00001670 | migrates as a new RCA quote (D-100); see the risk below |
+| TQ-12 Ordered quote [A3] | Q-00744 | ✅ | 1,000.00 | 1,000.00 | 00001670 | migrated as a new RCA quote (D-100). Since Phase 37 (D-156) it is not listed; see finding 3 |
 | TQ-13 24-month subscription [A2] | Q-00767 | ✅ | 1,000.00 | 1,000.00 | 00001671 | |
 | TQ-14 Annual ramp + one-time fee [B2] | Q-00768 | ✅ | 1,000.00 | 1,000.00 | 00001672 | |
 | TQ-15 Ramp with a discount in year 2 [B3] | Q-00769 | ✅ | 470.00 | 470.00 | 00001673 | |
@@ -86,8 +86,11 @@ Every successful quote has reprice status `Succeeded`, with an exact line-by-lin
    - Nothing had been written to RCA. The jobs were marked Failed (`UNEXPECTED`, with the reason) and re-run with
      Retry Failed (batch a1MdN0000080NJNUA2).
    - Backlog: let the console fail jobs that have been stuck in progress.
-3. **Ordered quotes (D-100).** TQ-12 migrates as a new RCA quote. If its contract is also migrated on the Contracts
-   tab, the same business exists twice in RCA. The console doesn't prevent that.
+3. **Ordered quotes (D-100).** TQ-12 migrated as a new RCA quote. If its contract is also migrated on the Contracts
+   tab, the same business exists twice in RCA.
+   - **Fixed in Phase 37 (D-156).** An ordered quote is no longer listed on the Quotes tab.
+   - If one is submitted anyway, only its job fails, with `ALREADY_ORDERED`.
+   - RCA quotes migrated from ordered quotes before Phase 37 are kept.
 
 ### Phase 36 run with custom mappings (9 December 2026)
 
@@ -98,6 +101,15 @@ The whole catalog was re-seeded and run with six test custom mappings active (de
 - The custom values were on every RCA record they apply to. The mappings were deactivated afterwards.
 - `seed.py` stopped at its 120-round limit before the four amendment quotes (TQ-05/06/07/11) were created.
   `seed.py --loop` finished them in 13 rounds.
+
+### Phase 37 run: ordered quotes not listed (9 December 2026)
+
+- Quotes batch a1MdN00000839erUAA (22 quotes):
+  - every case ended as expected above;
+  - TQ-12 wasn't listed or submitted.
+- TQ-12 submitted anyway together with TQ-01 (batch a1MdN00000839QLUAY): only TQ-12's job failed, with
+  `ALREADY_ORDERED`. Its earlier RCA quote 00001817 is kept. Details in
+  [Phase 37](phases/Phase-37-Ordered-Quotes-Not-Migrated.md).
 
 ## How to demonstrate
 
@@ -114,6 +126,7 @@ contracts, they fail with `CONTRACT_NOT_MIGRATED`, which is exactly what TQ-11 s
    - The success rows migrate and are repriced. TQ-05 to TQ-07 become RCA amendment quotes of the contracts from
      step 1.
    - TQ-10, TQ-11, TQ-22 and TQ-23 fail with their codes.
+   - TQ-12 isn't listed: it is ordered, so it migrates only with its contract (D-156).
 3. Open any RCA quote or contract from the result links and compare it with the CPQ record.
 
 ## Reset and re-run
@@ -172,7 +185,7 @@ CPQ billing names:
 | TQ-09 | `MIG20-CPQ-PARENT` with option `MIG20-CPQ-SIBLING` | ✅ |
 | TQ-10 | `P-CPQ-UNMAPPED` × 1 | ❌ `PRODUCT_NOT_MAPPED` |
 | TQ-11 | as TQ-05, but its base contract is left unmigrated | ❌ `CONTRACT_NOT_MIGRATED` |
-| TQ-12 | `P-CPQ-SUB` × 10, ordered in CPQ (Draft order) | ✅ new RCA quote (D-100) |
+| TQ-12 | `P-CPQ-SUB` × 10, ordered in CPQ (Draft order) | not listed (D-156); if submitted, ❌ `ALREADY_ORDERED` |
 | TQ-13 | `P-CPQ-SUB` × 5, 24 months | ✅ |
 | TQ-14 | `MIG19C-SUB` ramp 2 → 3 + `P-CPQ-ONE` | ✅ |
 | TQ-15 | ramp 2 → 3, 10 % discount in year 2 | ✅ |

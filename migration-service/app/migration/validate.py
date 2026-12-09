@@ -90,6 +90,11 @@ def validate_phase19(quote: dict, lines: list[dict], extracted: ExtractedChunk, 
     def error(code: str, message: str, line_id: str | None = None) -> None:
         check.errors.append(QuoteError(code, message, line_id))
 
+    # Phase 37 (D-156): an ordered quote of any type is never migrated as a quote; only this job fails, before any write.
+    # Checked first, so the code is ALREADY_ORDERED even when an RCA quote was migrated from it earlier (that one stays).
+    if boolean(quote.get("SBQQ__Ordered__c")):
+        error(codes.ALREADY_ORDERED, "The quote is ordered: it is migrated with its contract")
+        return check
     owner = catalog.existing_quotes.get(quote["Id"], {}).get("Migration_Job__c")
     if catalog.migrated.get(quote["Id"]) and (not job_id or owner != job_id):
         error(codes.ALREADY_MIGRATED, "A completed RCA quote already exists")

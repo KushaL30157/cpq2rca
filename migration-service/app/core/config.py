@@ -53,8 +53,8 @@ class Settings(BaseSettings):
 
     # Phase 34: CPQ Draft amendment quotes (SBQQ__Type__c = 'Amendment', not ordered) -> native RCA amendment quotes of the
     # migrated contract, every line pinned to the CPQ net total (app/migration/amendment_quote.py). Needs the Phase 33
-    # pricing procedure V3 (D-148). Off = they migrate like any other quote, as a new RCA quote (D-100).
-    # Quotes of type 'Quote' are never affected.
+    # pricing procedure V3 (D-148). Off = unordered ones migrate like any other quote, as a new RCA quote (D-100).
+    # Quotes of type 'Quote' are never affected. An ordered quote of any type is never migrated as a quote (D-156).
     quote_amendment_enabled: bool = False
 
     # Phase 36: custom CPQ -> RCA field mappings added from the console (Migration_Field_Mapping__c, D-152/D-153).

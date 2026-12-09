@@ -67,7 +67,7 @@ public with sharing class MigrationConsoleController {
     }
 
     /**
-     * Up to MAX_QUOTES (2000) CPQ quotes (Type = Quote).
+     * Up to MAX_QUOTES (2000) unordered CPQ quotes (Type = Quote or Amendment).
      * migrationFilter / repriceFilter (Phase 17): All (or blank) = no filter; None = no job (never migrated) /
      * no reprice status (never repriced); any other value = that Migration_Job__c Status__c / Reprice_Status__c.
      */
@@ -75,9 +75,10 @@ public with sharing class MigrationConsoleController {
     public static List<QuoteRow> getQuotes(String statusFilter, Id accountId, String migrationFilter, String repriceFilter,
                                            Boolean testCasesOnly) {
         // Phase 34: unordered CPQ amendment quotes are listed too; the service migrates them as native RCA amendment quotes
-        // of the migrated contract (QUOTE_AMENDMENT_ENABLED). Ordered amendments are migrated with their contract.
+        // of the migrated contract (QUOTE_AMENDMENT_ENABLED).
+        // Phase 37 (D-156): an ordered quote of any type is never listed; it is migrated with its contract (Contracts tab).
         String soql = 'SELECT Id, Name, SBQQ__Type__c, Migration_Test_Case__c, SBQQ__Status__c, SBQQ__Account__r.Name, SBQQ__NetAmount__c, SBQQ__LineItemCount__c'
-            + ' FROM SBQQ__Quote__c WHERE (SBQQ__Type__c = \'Quote\' OR (SBQQ__Type__c = \'Amendment\' AND SBQQ__Ordered__c = false))';
+            + ' FROM SBQQ__Quote__c WHERE SBQQ__Ordered__c = false AND SBQQ__Type__c IN (\'Quote\', \'Amendment\')';
         if (String.isNotBlank(statusFilter)) { soql += ' AND SBQQ__Status__c = :statusFilter'; }
         if (accountId != null) { soql += ' AND SBQQ__Account__c = :accountId'; }
         // Test cases only: the showcase catalog, in case order (TQ-01, TQ-02, ...)
@@ -116,7 +117,6 @@ public with sharing class MigrationConsoleController {
     public static Id startMigration(List<Id> cpqQuoteIds) {
         if (cpqQuoteIds == null || cpqQuoteIds.isEmpty()) { throw error('Select at least one quote.'); }
         if (cpqQuoteIds.size() > MAX_QUOTES) { throw error('You can migrate at most ' + MAX_QUOTES + ' quotes at a time.'); }
-
         Set<String> keys = new Set<String>();
         for (Id i : cpqQuoteIds) { keys.add(String.valueOf(i)); }
         Map<String, Migration_Job__c> existing = new Map<String, Migration_Job__c>();
@@ -124,12 +124,18 @@ public with sharing class MigrationConsoleController {
                                    FROM Migration_Job__c WHERE Idempotency_Key__c IN :keys]) {
             existing.put(j.Idempotency_Key__c, j);
         }
+        // Phase 37 (D-156): an ordered quote is still queued, and the service fails its job with ALREADY_ORDERED; the RCA
+        // quote migrated from it earlier is kept, so it is never deleted for a re-migration here.
+        Set<String> ordered = new Set<String>();
+        for (SBQQ__Quote__c q : [SELECT Id FROM SBQQ__Quote__c WHERE Id IN :cpqQuoteIds AND SBQQ__Ordered__c = true]) {
+            ordered.add(String.valueOf(q.Id));
+        }
         List<String> blocked = new List<String>();
         Set<String> remigrate = new Set<String>();
         for (Migration_Job__c j : existing.values()) {
             if (BLOCKING_STATUSES.contains(j.Status__c)) { blocked.add(j.Idempotency_Key__c + ' (' + j.Status__c + ')'); }
             else if (REPRICE_RUNNING.contains(j.Reprice_Status__c)) { blocked.add(j.Idempotency_Key__c + ' (reprice ' + j.Reprice_Status__c + ')'); }
-            else if (j.Status__c == 'Succeeded') { remigrate.add(j.Idempotency_Key__c); }
+            else if (j.Status__c == 'Succeeded' && !ordered.contains(j.Idempotency_Key__c)) { remigrate.add(j.Idempotency_Key__c); }
         }
         if (!blocked.isEmpty()) { throw error('Migration or reprice still running: ' + String.join(blocked, ', ')); }
 

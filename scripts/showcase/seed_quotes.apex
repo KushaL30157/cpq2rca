@@ -2,7 +2,7 @@
 // quote migration supports (plus two held rows), on account "MIGTEST Showcase". Plain Draft quotes ('MIGTEST SC Q <case>'),
 // calculated by CPQ, never ordered. Line building follows scripts/apex/phase19_seed_r20.apex (segment-key ramps, groups,
 // MIG19C kit -> controller (Discount (%) attribute) -> module) and phase20_seed_ramped_bundle.apex (MIG20 bundle ramp).
-// Idempotent: an existing case is skipped. Also relabels TQ-08 / TQ-09 / TQ-12, which succeed since D-150.
+// Idempotent: an existing case is skipped. Also relabels TQ-08 / TQ-09 (succeed since D-150) and TQ-12 (not listed, D-156).
 // Run through scripts/showcase/seed.py (after seed.apex).
 System.assert(UserInfo.getOrganizationId().startsWith('00DdN000012SXAg'), 'Run only in cpq2rca');
 Account acc = [SELECT Id FROM Account WHERE Name = 'MIGTEST Showcase' LIMIT 1];
@@ -15,11 +15,11 @@ for (Schema.PicklistEntry e : Opportunity.StageName.getDescribe().getPicklistVal
     if (e.isActive() && openStage == null && !e.getValue().startsWith('Closed')) { openStage = e.getValue(); }
 }
 
-// ---- relabel the cases that succeed since D-150 ----
+// ---- relabel the cases that changed: TQ-08 / TQ-09 succeed since D-150; TQ-12 is not listed since D-156 ----
 Map<String, String> relabel = new Map<String, String>{
     'MIGTEST SC Q TQ-08' => 'TQ-08 Multi-year MDQ quote (annual ramp)',
     'MIGTEST SC Q TQ-09' => 'TQ-09 Flat bundle (parent + option)',
-    'MIGTEST SC O TQ-12' => 'TQ-12 Ordered quote (migrates as a new RCA quote)'
+    'MIGTEST SC O TQ-12' => 'TQ-12 Ordered quote (not listed; migrates with its contract)'
 };
 List<SBQQ__Quote__c> toRelabel = new List<SBQQ__Quote__c>();
 for (SBQQ__Quote__c q : [SELECT Id, SBQQ__BillingName__c, Migration_Test_Case__c FROM SBQQ__Quote__c

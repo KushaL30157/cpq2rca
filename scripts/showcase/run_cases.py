@@ -31,7 +31,7 @@ START = {
     AND Migration_Test_Case__c != null AND Legacy_CPQ_Contract__c = null AND (NOT Migration_Test_Case__c LIKE '%leave unmigrated%')]).keySet());
 System.debug(LoggingLevel.ERROR, 'SC RUN batch=' + ContractMigrationController.startContractMigration(ids) + ' n=' + ids.size());""",
     "quotes": """List<Id> ids = new List<Id>(new Map<Id, SBQQ__Quote__c>([SELECT Id FROM SBQQ__Quote__c
-    WHERE SBQQ__Account__r.Name = 'MIGTEST Showcase' AND Migration_Test_Case__c != null]).keySet());
+    WHERE SBQQ__Account__r.Name = 'MIGTEST Showcase' AND Migration_Test_Case__c != null AND SBQQ__Ordered__c = false]).keySet());
 System.debug(LoggingLevel.ERROR, 'SC RUN batch=' + MigrationConsoleController.startMigration(ids) + ' n=' + ids.size());""",
 }
 
@@ -123,7 +123,7 @@ def contract_rows() -> list[dict]:
 
 
 def quote_rows() -> list[dict]:
-    quotes = q("SELECT Id, Name, SBQQ__Type__c, SBQQ__NetAmount__c, Migration_Test_Case__c FROM SBQQ__Quote__c "
+    quotes = q("SELECT Id, Name, SBQQ__Type__c, SBQQ__Ordered__c, SBQQ__NetAmount__c, Migration_Test_Case__c FROM SBQQ__Quote__c "
                f"WHERE SBQQ__Account__r.Name = '{ACCOUNT}' AND Migration_Test_Case__c != null ORDER BY Migration_Test_Case__c")
     jobs = latest(q("SELECT CPQ_Quote__c, Name, Status__c, Stage__c, Error_Code__c, Error_Message__c, Reprice_Status__c, "
                     "Reprice_Error__c, RCA_Quote__c FROM Migration_Job__c "
@@ -131,6 +131,11 @@ def quote_rows() -> list[dict]:
     rca = {r["Id"]: r for r in q(f"SELECT Id, QuoteNumber, TotalPrice FROM Quote WHERE Account.Name = '{ACCOUNT}'")}
     rows = []
     for c in quotes:
+        if c.get("SBQQ__Ordered__c"):       # D-156: never listed or migrated as a quote (an older job may still exist)
+            rows.append({"case": c["Migration_Test_Case__c"], "cpq": c["Name"], "type": c["SBQQ__Type__c"], "job": None,
+                         "status": "Not listed (ordered)", "stage": None, "code": None, "message": None, "reprice": None,
+                         "repriceError": None, "cpqTotal": money(c["SBQQ__NetAmount__c"]), "rca": None, "rcaTotal": None})
+            continue
         j = jobs.get(c["Id"], {})
         r = rca.get(j.get("RCA_Quote__c")) or {}
         rows.append({"case": c["Migration_Test_Case__c"], "cpq": c["Name"], "type": c["SBQQ__Type__c"], "job": j.get("Name"),
