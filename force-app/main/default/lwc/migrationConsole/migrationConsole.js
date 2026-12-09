@@ -11,6 +11,7 @@ import getBatchStatus from '@salesforce/apex/MigrationConsoleController.getBatch
 import retryFailed from '@salesforce/apex/MigrationConsoleController.retryFailed';
 import startReprice from '@salesforce/apex/MigrationConsoleController.startReprice';
 import getFilterOptions from '@salesforce/apex/MigrationConsoleController.getFilterOptions';
+import MappingReviewModal from 'c/mappingReviewModal';
 
 const POLL_MS = 5000;
 const TERMINAL = ['Dispatch Failed', 'Completed', 'Completed With Errors'];
@@ -233,6 +234,11 @@ export default class MigrationConsole extends LightningElement {
             this.toastError(error);
             this.busy = false;
         }
+    }
+
+    // Phase 36: the CPQ -> RCA field mapping, per migration and object (read-only)
+    handleReviewMapping() {
+        MappingReviewModal.open({ size: 'full', description: 'CPQ to RCA field mapping' });
     }
 
     handleRefresh() {

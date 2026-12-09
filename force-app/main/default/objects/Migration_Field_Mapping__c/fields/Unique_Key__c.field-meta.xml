@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Unique_Key__c</fullName>
+    <description>TargetObject.TargetField while the mapping is active, blank once deactivated: at most one active mapping per target field (D-153).</description>
+    <caseSensitive>false</caseSensitive>
+    <externalId>true</externalId>
+    <label>Unique Key</label>
+    <length>255</length>
+    <required>false</required>
+    <trackTrending>false</trackTrending>
+    <type>Text</type>
+    <unique>true</unique>
+</CustomField>

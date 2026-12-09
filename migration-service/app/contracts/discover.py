@@ -56,9 +56,20 @@ class Discovery:
                 "lines": len(self.lines), "subscriptions": len(self.subscriptions)}
 
 
-def discover(sf: SalesforceClient, contract_id: str) -> Discovery:
+def _with(fields: str, extra: list[str] | None) -> str:
+    """Phase 36: the custom-mapping source fields added to a field list (no duplicates)."""
+    names = [f.strip() for f in fields.split(",")]
+    return ", ".join(dict.fromkeys(names + list(extra or [])))
+
+
+def discover(sf: SalesforceClient, contract_id: str, extra: dict[str, list[str]] | None = None) -> Discovery:
+    """extra (Phase 36): custom-mapping source fields per object (Contract, Order, OrderItem)."""
+    extra = extra or {}
+    contract_fields = _with(CONTRACT_FIELDS, extra.get("Contract"))
+    order_fields = _with(ORDER_FIELDS, extra.get("Order"))
+    line_fields = _with(LINE_FIELDS, extra.get("OrderItem"))
     d = Discovery(contract_id)
-    rows = rest.query(sf, f"SELECT {CONTRACT_FIELDS} FROM Contract WHERE Id = '{lit(contract_id)}'")
+    rows = rest.query(sf, f"SELECT {contract_fields} FROM Contract WHERE Id = '{lit(contract_id)}'")
     if not rows:
         return d
     c = d.contract = rows[0]
@@ -72,14 +83,14 @@ def discover(sf: SalesforceClient, contract_id: str) -> Discovery:
     d.excluded_quotes += rest.query(sf, f"SELECT {QUOTE_FIELDS} FROM SBQQ__Quote__c WHERE "
                                         f"SBQQ__Opportunity2__r.SBQQ__RenewedContract__c = '{lit(contract_id)}'")
     d.primary_contact = next((q.get("SBQQ__PrimaryContact__c") for q in quotes if q["Id"] == original_quote), None)
-    orders = query_in(sf, f"SELECT {ORDER_FIELDS} FROM Order WHERE SBQQ__Quote__c IN {{ids}} ORDER BY EffectiveDate, CreatedDate",
+    orders = query_in(sf, f"SELECT {order_fields} FROM Order WHERE SBQQ__Quote__c IN {{ids}} ORDER BY EffectiveDate, CreatedDate",
                       [q["Id"] for q in d.quotes])
     d.original_orders = [o for o in orders if o["SBQQ__Quote__c"] == original_quote]
     d.amendment_orders = [o for o in orders if o["SBQQ__Quote__c"] != original_quote]
     order_ids = [o["Id"] for o in orders]
-    lines = query_in(sf, f"SELECT {LINE_FIELDS} FROM OrderItem WHERE OrderId IN {{ids}}", order_ids)
+    lines = query_in(sf, f"SELECT {line_fields} FROM OrderItem WHERE OrderId IN {{ids}}", order_ids)
     known = {line["Id"] for line in lines}
-    lines += [line for line in rest.query(sf, f"SELECT {LINE_FIELDS} FROM OrderItem WHERE SBQQ__Contract__c = '{lit(contract_id)}'")
+    lines += [line for line in rest.query(sf, f"SELECT {line_fields} FROM OrderItem WHERE SBQQ__Contract__c = '{lit(contract_id)}'")
               if line["Id"] not in known]
     d.lines = lines
     d.subscriptions = rest.query(sf, f"SELECT {SUB_FIELDS} FROM SBQQ__Subscription__c WHERE SBQQ__Contract__c = '{lit(contract_id)}'")

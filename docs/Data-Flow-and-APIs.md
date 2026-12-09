@@ -119,6 +119,7 @@ The job results (`Reprice_Status__c`, `Reprice_Error__c`, `Repriced_At__c`, `Rep
 | P1 | POST | `/oauth/token` | form `grant_type=client_credentials`, `client_id`, `client_secret` (or `Authorization: Basic`) | 200 `{access_token, token_type: "Bearer", expires_in: 3600}`; 400 `unsupported_grant_type`; 401 `invalid_client` |
 | P2 | POST | `/v1/migrations` | `Authorization: Bearer …`; `{"batchId","orgId","requestedBy","jobs":[{"jobId","cpqQuoteId","attempt"}]}` | **202** `{requestId, accepted}`; **409** `{requestId: <original>, accepted: 0}` for a repeated `batchId`; 401; 422 schema error |
 | P3 | POST | `/v1/reprices` (Phase 15) | `Authorization: Bearer …`; `{"batchId"?, "jobIds"?: [≤ 2000], "onlyUnpriced": true}` | **202** `{requestId, accepted}`; **409** while the same target is being repriced; 401; 422 (no target / bad Id) |
+| P5 | GET, POST, DELETE | `/v1/mappings…` (Phase 36) | `Authorization: Bearer …`; Review Mapping and custom field mappings | see [Phase 36 §8](phases/Phase-36-Mapping-Review-And-Custom-Mappings.md#8-service-endpoints) |
 
 ### 5.4 Admin / setup APIs (scripts, run as the admin)
 | # | Method | Path | Purpose | Script |

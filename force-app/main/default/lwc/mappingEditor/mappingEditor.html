@@ -1,0 +1,65 @@
+<template>
+    <div class="slds-box slds-theme_default">
+        <h2 class="slds-text-heading_small slds-m-bottom_x-small">Add mapping: {sourceObject} → {targetObject}</h2>
+        <p class="slds-text-body_small slds-text-color_weak slds-m-bottom_small">
+            Only RCA fields that the built-in mapping does not write are offered. The migration service checks that the
+            field exists, that the integration user can create and edit it, and that the types are compatible. A field
+            missing from the lists needs field access for the integration user first.
+        </p>
+        <template lwc:if={loading}>
+            <div class="slds-is-relative slds-p-around_large"><lightning-spinner alternative-text="Loading fields" size="small"></lightning-spinner></div>
+        </template>
+        <template lwc:elseif={loadError}>
+            <div class="slds-text-color_error slds-m-bottom_small">{loadError}</div>
+            <lightning-button label="Back" onclick={handleCancel}></lightning-button>
+        </template>
+        <template lwc:else>
+            <div class="slds-grid slds-wrap slds-gutters">
+                <div class="slds-col slds-size_1-of-1 slds-m-bottom_small">
+                    <lightning-radio-group name="mappingType" label="Mapping type" options={typeOptions} value={mappingType}
+                        type="button" onchange={handleType}></lightning-radio-group>
+                </div>
+                <div class="slds-col slds-size_1-of-2">
+                    <template lwc:if={isFieldCopy}>
+                        <lightning-combobox label="CPQ source field" placeholder="Choose a field" options={sourceOptions}
+                            value={sourceField} onchange={handleSource} required dropdown-alignment="auto"></lightning-combobox>
+                        <p class="slds-text-body_small slds-text-color_weak slds-m-top_xx-small">{sourceInfo}</p>
+                    </template>
+                    <template lwc:else>
+                        <lightning-input label="Constant value" value={constantValue} onchange={handleConstant} max-length="255"
+                            field-level-help="Written as is on every migrated record. Dates as YYYY-MM-DD, date/times in ISO 8601 with a time zone, checkboxes as true or false."
+                            required></lightning-input>
+                    </template>
+                </div>
+                <div class="slds-col slds-size_1-of-2">
+                    <lightning-combobox label="RCA target field" placeholder="Choose a field" options={targetOptions}
+                        value={targetField} onchange={handleTarget} required dropdown-alignment="auto"></lightning-combobox>
+                    <p class="slds-text-body_small slds-text-color_weak slds-m-top_xx-small">{targetInfo}</p>
+                </div>
+                <div class="slds-col slds-size_1-of-1 slds-m-top_small">
+                    <lightning-textarea label="Mapping description" value={description} onchange={handleDescription}
+                        max-length="255" placeholder="Why this field is mapped"></lightning-textarea>
+                </div>
+            </div>
+
+            <template lwc:if={issues.length}>
+                <div class="slds-notify slds-notify_alert slds-alert_error slds-m-top_small" role="alert" style="display:block;text-align:left">
+                    <ul class="slds-list_dotted">
+                        <template for:each={issues} for:item="i">
+                            <li key={i.key}><strong>{i.rule}</strong>: {i.message}</li>
+                        </template>
+                    </ul>
+                </div>
+            </template>
+            <template lwc:if={validMessage}>
+                <div class="slds-notify slds-notify_alert slds-alert_offline slds-m-top_small" role="status">{validMessage}</div>
+            </template>
+
+            <div class="slds-m-top_medium slds-text-align_right">
+                <lightning-button label="Cancel" onclick={handleCancel} disabled={busy}></lightning-button>
+                <lightning-button label="Validate" class="slds-m-left_x-small" onclick={handleValidate} disabled={busy}></lightning-button>
+                <lightning-button variant="brand" label="Save" class="slds-m-left_x-small" onclick={handleSave} disabled={busy}></lightning-button>
+            </div>
+        </template>
+    </div>
+</template>

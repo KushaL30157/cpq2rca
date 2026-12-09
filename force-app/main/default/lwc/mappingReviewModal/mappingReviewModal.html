@@ -1,0 +1,73 @@
+<template>
+    <lightning-modal-header label="Review Mapping: CPQ → RCA fields"></lightning-modal-header>
+    <lightning-modal-body>
+        <template lwc:if={loading}>
+            <div class="slds-is-relative slds-p-around_xx-large"><lightning-spinner alternative-text="Loading mapping" size="medium"></lightning-spinner></div>
+        </template>
+        <template lwc:elseif={errorMessage}>
+            <div class="slds-notify slds-notify_alert slds-alert_error slds-m-bottom_small" role="alert">
+                <h2>{errorMessage}</h2>
+            </div>
+            <lightning-button label="Retry" icon-name="utility:refresh" onclick={handleRetry}></lightning-button>
+        </template>
+        <template lwc:elseif={editor}>
+            <c-mapping-editor pair={editor.pair} source-object={editor.sourceObject} target-object={editor.targetObject}
+                onsaved={handleSaved} oncancel={handleEditorCancel}></c-mapping-editor>
+        </template>
+        <template lwc:else>
+            <div class="slds-grid slds-grid_vertical-align-center slds-m-bottom_small">
+                <p class="slds-col slds-text-body_small slds-text-color_weak">
+                    Every field the migration writes, per migration (service endpoint) and RCA object. Built-in rows come from
+                    the migration service code and are read-only. Custom rows add fields the built-in mapping doesn't write.
+                </p>
+                <template lwc:if={customEnabled}>
+                    <lightning-input class="slds-col_bump-left slds-m-left_medium" type="toggle" label="Show deactivated"
+                        message-toggle-active="" message-toggle-inactive="" checked={includeInactive} onchange={handleInactive}></lightning-input>
+                    <lightning-button class="slds-m-left_small" label="Reload" icon-name="utility:refresh"
+                        title="Re-read the custom mappings from Salesforce into the service" onclick={handleReload} disabled={busy}></lightning-button>
+                </template>
+            </div>
+            <template lwc:if={customError}>
+                <div class="slds-notify slds-notify_alert slds-alert_warning slds-m-bottom_small" role="alert">{customError}</div>
+            </template>
+            <template lwc:if={customDisabled}>
+                <div class="slds-text-body_small slds-text-color_weak slds-m-bottom_small">
+                    Custom mappings are switched off on the migration service (CUSTOM_MAPPINGS_ENABLED).
+                </div>
+            </template>
+            <lightning-tabset active-tab-value={activePartition}>
+                <template for:each={partitions} for:item="p">
+                    <lightning-tab key={p.key} label={p.label} value={p.key} onactive={handlePartitionActive}>
+                        <div class="slds-m-bottom_small">
+                            <lightning-badge label={p.endpointLabel}></lightning-badge>
+                            <span class="slds-m-left_small slds-text-body_small">{p.description}</span>
+                        </div>
+                        <lightning-tabset variant="scoped" active-tab-value={activeObject}>
+                            <template for:each={p.objects} for:item="o">
+                                <lightning-tab key={o.key} label={o.tabLabel} value={o.key} onactive={handleObjectActive}>
+                                    <div class="slds-grid slds-grid_vertical-align-center slds-m-bottom_x-small">
+                                        <p class="slds-col slds-text-body_small">
+                                            <strong>CPQ:</strong> {o.sourceLabel} &nbsp;→&nbsp; <strong>RCA:</strong> {o.targetObject}
+                                        </p>
+                                        <template lwc:if={o.editable}>
+                                            <lightning-button class="slds-col_bump-left" variant="brand" label="Add Mapping" icon-name="utility:add"
+                                                data-key={o.key} data-partition={p.key} onclick={handleAdd}></lightning-button>
+                                        </template>
+                                    </div>
+                                    <div style="height: 55vh">
+                                        <lightning-datatable key-field="key" data={o.rows} columns={columns}
+                                            hide-checkbox-column wrap-text-max-lines="4" column-widths-mode="auto"
+                                            onrowaction={handleRowAction}></lightning-datatable>
+                                    </div>
+                                </lightning-tab>
+                            </template>
+                        </lightning-tabset>
+                    </lightning-tab>
+                </template>
+            </lightning-tabset>
+        </template>
+    </lightning-modal-body>
+    <lightning-modal-footer>
+        <lightning-button label="Close" onclick={handleClose}></lightning-button>
+    </lightning-modal-footer>
+</template>

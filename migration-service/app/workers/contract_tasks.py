@@ -17,7 +17,9 @@ from app.contracts.plan import build_amendment_plans, build_plan, resolve_catalo
 from app.contracts.reconcile import expected_timelines, reconcile
 from app.contracts.validate import validate
 from app.core.config import get_settings
+from app.mappings.apply import MappingSet, for_run
 from app.migration import status
+from app.migration.extract import CapabilityCache
 from app.sf.auth import SalesforceClient
 
 log = logging.getLogger("migration.contracts")
@@ -27,13 +29,20 @@ def run_contract_batch(request: ContractMigrationRequest, request_id: str) -> No
     sf = SalesforceClient()
     log.info("contract batch %s request %s: %d job(s)", request.batchId, request_id, len(request.jobs))
     try:
+        # Phase 36 (D-154): custom mappings, once per batch from the in-memory copy; they never fail a job
+        mappings = for_run(CapabilityCache(sf), "contract")
+        if mappings:
+            log.info("contract batch %s: %d custom mapping(s) applied, %d skipped", request.batchId,
+                     len(mappings.mappings), len(mappings.skipped))
         for job in request.jobs:
-            migrate_contract(sf, job.jobId, job.cpqContractId, request_id)
+            migrate_contract(sf, job.jobId, job.cpqContractId, request_id, mappings)
     finally:
         status.finish_batch(sf, request.batchId)
 
 
-def migrate_contract(sf: SalesforceClient, job_id: str, contract_id: str, request_id: str) -> None:
+def migrate_contract(sf: SalesforceClient, job_id: str, contract_id: str, request_id: str,
+                     mappings: MappingSet | None = None) -> None:
+    mappings = mappings or MappingSet()
     trace = hashlib.sha1(f"{request_id}:{job_id}".encode()).hexdigest()[:16]
 
     def stage(name: str, job_status: str = "Loading", **extra) -> None:
@@ -42,7 +51,7 @@ def migrate_contract(sf: SalesforceClient, job_id: str, contract_id: str, reques
     try:
         stage("Discovery", "Extracting", Started_At__c=status.now(), Worker_Trace_Id__c=trace, Source_Type__c="Contract",
               Error_Code__c=None, Error_Message__c=None)
-        d = discover(sf, contract_id)
+        d = discover(sf, contract_id, {obj: mappings.source_fields(obj) for obj in ("Contract", "Order", "OrderItem")})
         stage("Validation", "Validating", Source_Line_Count__c=len(d.lines))
         blockers = validate(d)
         events, ignored = [], []
@@ -58,8 +67,13 @@ def migrate_contract(sf: SalesforceClient, job_id: str, contract_id: str, reques
         if blockers:
             _fail(sf, job_id, blockers[0][0], "\n".join(f"{c}: {m}" for c, m in blockers), d.summary())
             return
+        custom = mappings.apply_contract(d, plan, amendment_plans) if mappings else None
         snapshot = {"discovery": d.summary(), "ignoredUncommittedAmendments": ignored, "plan": plan.snapshot(),
                     "amendments": [ap.snapshot() for ap in amendment_plans]}
+        if custom:
+            snapshot["customMappings"] = custom["mappings"]
+            if custom.get("skipped"):
+                snapshot["customMappingsSkipped"] = custom["skipped"]
         stage("Contract", Mapping_Snapshot__c=json.dumps(snapshot, default=str))
         result = load(sf, plan, stage=lambda name: stage(name), mark_source=False)
         assets = dict(result.assets)

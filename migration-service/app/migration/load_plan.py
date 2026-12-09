@@ -297,7 +297,8 @@ def verify_plan(sf, quote_id: str, plan: QuotePlan) -> None:
     group_ids = {}
     for lid, expected in plan.lines.items():
         row = by_legacy[lid]
-        if differences := _differences(expected, row, {"Quote.Legacy_Quote__c"}):
+        # Phase 36 (D-154): custom-mapped fields are written but never compared
+        if differences := _differences(expected, row, {"Quote.Legacy_Quote__c"} | plan.custom_fields("QuoteLineItem")):
             raise WriteRejected(f"Line {lid} readback differs in {', '.join(differences)}")
         if lid in plan.line_groups:
             gid = plan.line_groups[lid]
@@ -405,7 +406,7 @@ def _match_ramped_bundle(sf, quote_id: str, plan: QuotePlan, segment_count: int,
             seen_segments.add(segment)
             if verify_values:
                 wanted = {**expected, "Legacy_Quote_Line__c": expected.get("Legacy_Quote_Line__c")}
-                if diff := _differences(wanted, row, {"Quote.Legacy_Quote__c"}):
+                if diff := _differences(wanted, row, {"Quote.Legacy_Quote__c"} | plan.custom_fields("QuoteLineItem")):
                     raise WriteRejected(f"Bundle line {key} readback differs in {', '.join(diff)}")
             ids[key] = row["Id"]
     if len(set(ramp_ids.values())) != len(ramp_ids) or len(set(ids.values())) != count:
@@ -458,15 +459,15 @@ def _find_quote(sf, source_id: str) -> dict | None:
     return rows[0] if rows else None
 
 
-def _restore_header(journal, quote_id: str, header: dict) -> None:
+def _restore_header(journal, quote_id: str, header: dict, ignored=()) -> None:
     rows = _scoped(journal.sf, "Quote", header, f"Id IN {soql_in([quote_id])}")
     if not rows:
         raise WriteRejected("Saved quote is not readable")
-    differences = _differences(header, rows[0])
+    differences = _differences(header, rows[0], ignored)
     if differences:
         _patch(journal, "Quote", [{"Id": quote_id, **{key: header[key] for key in differences}}])
         rows = _scoped(journal.sf, "Quote", header, f"Id IN {soql_in([quote_id])}")
-        if not rows or _differences(header, rows[0]):
+        if not rows or _differences(header, rows[0], ignored):
             raise WriteRejected(f"Quote fields differ after readback: {', '.join(differences)}")
 
 
@@ -540,7 +541,7 @@ def load_plan(bulk: BulkClient, plan: QuotePlan, job: dict, query_jobs: list[str
         owned = True
         if plan.bundle_segments:
             matched = _load_ramped_bundle(journal, qid, plan)
-            _restore_header(journal, qid, plan.header)
+            _restore_header(journal, qid, plan.header, plan.custom_fields("Quote"))
             status.update_jobs(sf, [{"Id": job["Id"], "Mapping_Snapshot__c": plan.snapshot(matched)}])
             journal.bulk(bulk, "Quote", "update", [{"Id": qid, "IsMigrated__c": "true"}], "Id")
             return LoadOutcome(True, qid, len(plan.lines))
@@ -575,7 +576,7 @@ def load_plan(bulk: BulkClient, plan: QuotePlan, job: dict, query_jobs: list[str
         _create(journal, "QuoteLineRelationship", [_relationship(lid, row, line_ids) for lid, row in plan.relationships.items()])
         _create(journal, "QuoteLineItemAttribute", _attribute_rows(plan, line_ids))
         verify_plan(sf, qid, plan)
-        _restore_header(journal, qid, plan.header)
+        _restore_header(journal, qid, plan.header, plan.custom_fields("Quote"))
         journal.bulk(bulk, "Quote", "update", [{"Id": qid, "IsMigrated__c": "true"}], "Id")
         outcome.ok, outcome.line_count = True, len(plan.lines)
     except Exception as exc:

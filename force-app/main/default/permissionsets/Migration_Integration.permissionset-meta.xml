@@ -56,6 +56,7 @@
     <fieldPermissions><editable>true</editable><field>Quote.Email</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Quote.Phone</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Quote.Fax</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Quote.Description</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Quote.BillingName</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Quote.BillingAddress</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Quote.ShippingName</field><readable>true</readable></fieldPermissions>
@@ -116,6 +117,22 @@
     <fieldPermissions><editable>true</editable><field>Migration_Job__c.Amount_Variance__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Migration_Job__c.Bulk_Job_Ids__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Migration_Job__c.Mapping_Snapshot__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Field_Mapping__c.Migration__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Field_Mapping__c.Pair__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Field_Mapping__c.Mapping_Type__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Field_Mapping__c.Source_Object__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Field_Mapping__c.Source_Field__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Field_Mapping__c.Target_Object__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Field_Mapping__c.Target_Field__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Field_Mapping__c.Constant_Value__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Field_Mapping__c.Description__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Field_Mapping__c.Unique_Key__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Field_Mapping__c.Active__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Field_Mapping__c.Requested_By__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Field_Mapping__c.Requested_At__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Field_Mapping__c.Deactivated_By__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Field_Mapping__c.Deactivated_At__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Field_Mapping__c.Validation_Snapshot__c</field><readable>true</readable></fieldPermissions>
     <!-- ===== Object permissions ===== -->
     <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Account</object><viewAllRecords>true</viewAllRecords></objectPermissions>
     <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Contact</object><viewAllRecords>true</viewAllRecords></objectPermissions>
@@ -126,6 +143,7 @@
     <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>SBQQ__QuoteLine__c</object><viewAllRecords>true</viewAllRecords></objectPermissions>
     <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>true</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Migration_Batch__c</object><viewAllRecords>true</viewAllRecords></objectPermissions>
     <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>true</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Migration_Job__c</object><viewAllRecords>true</viewAllRecords></objectPermissions>
+    <objectPermissions><allowCreate>true</allowCreate><allowDelete>true</allowDelete><allowEdit>true</allowEdit><allowRead>true</allowRead><modifyAllRecords>true</modifyAllRecords><object>Migration_Field_Mapping__c</object><viewAllRecords>true</viewAllRecords></objectPermissions>
     <userPermissions><enabled>true</enabled><name>ApiEnabled</name></userPermissions>
     <!-- QLI.UnitPrice = CPQ NetPrice, which differs from the list price (spec 6.3). Without this permission: "User may not specify unit price different from list price" (D-33). -->
     <userPermissions><enabled>true</enabled><name>EditOppLineItemUnitPrice</name></userPermissions>

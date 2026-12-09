@@ -133,3 +133,12 @@ Editing a migrated quote line in RCA (for example its end date) runs Product Dis
 1. Run `sf apex run --target-org cpq2rca --file scripts/apex/rca_migration_catalog.apex`. It adds every mapped RCA product (`Legacy_CPQ_Product__c` set) to the catalog **Migrated Products**, category **Migrated Quote Products**. It is idempotent.
 2. Fully refresh the active pricing and qualification decision tables (usage types DefaultPricing, PricingDiscovery, ProductQualification, ProductCategoryQualification). In Setup use **Decision Tables → Refresh**, or call the standard action `POST /services/data/v68.0/actions/standard/refreshDecisionTable` with `{"inputs":[{"DecisionTableApiName":"<name>","isDecisionTableIncremental":false}]}`.
 3. Repeat both steps after you add new mapped products or price book entries.
+
+## 14. Add a custom field mapping (Phase 36)
+Copy a CPQ field, or write a fixed value, into an RCA field the migration doesn't write yet. Details: [Phase 36](phases/Phase-36-Mapping-Review-And-Custom-Mappings.md).
+1. Set `CUSTOM_MAPPINGS_ENABLED=true` in `migration-service\.env` and restart the API (section 2).
+2. Give the integration user access to the fields: read on the CPQ field, edit on the RCA field (`Migration_Integration` for quotes, `Contract_Migration_Integration` for contracts). A field it can't see isn't offered.
+3. Migration Console → **Review Mapping** → the migration tab → the object tab → **Add Mapping**.
+4. Pick **Field copy** (CPQ field → RCA field) or **Constant** (RCA field + value), add a description, click **Validate**, then **Save**.
+5. The next migrations write the value. A mapping that becomes invalid is skipped, and a value the field can't hold is left out; neither fails the job (see the job's `Mapping_Snapshot__c`, `customMappingsSkipped`).
+6. To stop using one, click **Deactivate** (the record is kept) or **Delete** on its row. Records already migrated keep their values.

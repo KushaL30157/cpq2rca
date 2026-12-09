@@ -1,19 +1,23 @@
-"""FastAPI gateway (spec 5.1). Basic version: no Salesforce calls in the request path; work runs in a BackgroundTask (D-47)."""
+"""FastAPI gateway (spec 5.1). Basic version: no Salesforce calls in the request path; work runs in a BackgroundTask (D-47).
+Exception: the Phase 36 custom mapping endpoints (app/api/mappings.py) describe and write synchronously (D-153)."""
 import base64
 import hmac
 import logging
 import time
 import uuid
+from contextlib import asynccontextmanager
 from urllib.parse import unquote
 
 import jwt
 from fastapi import BackgroundTasks, Depends, FastAPI, Form, Header, HTTPException, status
 from fastapi.responses import JSONResponse
 
+from app.api import mappings as mappings_api
 from app.api.idempotency import IdempotencyStore
 from app.api.schemas import (ContractMigrationRequest, MigrationAccepted, MigrationRequest, RepriceAccepted, RepriceRequest,
                              TokenResponse)
 from app.core.config import get_settings
+from app.mappings.cache import CACHE as MAPPING_CACHE
 from app.migration import reprice
 from app.workers.contract_tasks import run_contract_batch
 from app.workers.tasks import reprice_key, run_batch, run_reprice
@@ -21,7 +25,19 @@ from app.workers.tasks import reprice_key, run_batch, run_reprice
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 log = logging.getLogger("migration.api")
 
-app = FastAPI(title="CPQ to RCA Migration Service", version="0.1.0-basic")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Phase 36 (D-153): load the custom mappings into memory once; a failure is logged and retried on first use."""
+    if get_settings().custom_mappings_enabled:
+        try:
+            MAPPING_CACHE.reload(mappings_api.sf_client())
+        except Exception:  # noqa: BLE001
+            log.warning("custom mappings not loaded at startup; retried on first use")
+    yield
+
+
+app = FastAPI(title="CPQ to RCA Migration Service", version="0.1.0-basic", lifespan=lifespan)
 _store: IdempotencyStore | None = None
 
 
@@ -72,6 +88,10 @@ def require_token(authorization: str | None = Header(default=None)) -> str:
     except jwt.PyJWTError:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid token")
     return claims["sub"]
+
+
+# Phase 36: Review Mapping (built-in mapping, D-151; custom mappings, D-152/D-153), all behind the bearer token
+app.include_router(mappings_api.router, dependencies=[Depends(require_token)])
 
 
 @app.post("/v1/migrations", status_code=status.HTTP_202_ACCEPTED, response_model=MigrationAccepted)

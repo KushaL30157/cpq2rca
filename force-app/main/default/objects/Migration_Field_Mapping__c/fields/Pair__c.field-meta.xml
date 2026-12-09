@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Pair__c</fullName>
+    <description>The CPQ to RCA object pair (D-152): only the 1:1 pairs accept custom mappings.</description>
+    <label>Object Pair</label>
+    <required>false</required>
+    <trackTrending>false</trackTrending>
+    <type>Picklist</type>
+    <valueSet>
+        <restricted>true</restricted>
+        <valueSetDefinition>
+            <sorted>false</sorted>
+            <value>
+                <fullName>SBQQ__Quote__c to Quote</fullName>
+                <default>false</default>
+                <label>SBQQ__Quote__c to Quote</label>
+            </value>
+            <value>
+                <fullName>SBQQ__QuoteLine__c to QuoteLineItem</fullName>
+                <default>false</default>
+                <label>SBQQ__QuoteLine__c to QuoteLineItem</label>
+            </value>
+            <value>
+                <fullName>Contract to Contract</fullName>
+                <default>false</default>
+                <label>Contract to Contract</label>
+            </value>
+            <value>
+                <fullName>Order to Order</fullName>
+                <default>false</default>
+                <label>Order to Order</label>
+            </value>
+            <value>
+                <fullName>OrderItem to OrderItem</fullName>
+                <default>false</default>
+                <label>OrderItem to OrderItem</label>
+            </value>
+        </valueSetDefinition>
+    </valueSet>
+</CustomField>
