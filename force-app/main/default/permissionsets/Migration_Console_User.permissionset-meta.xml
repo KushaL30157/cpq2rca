@@ -22,6 +22,13 @@
     <fieldPermissions><editable>false</editable><field>SBQQ__Quote__c.SBQQ__Account__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>SBQQ__Quote__c.SBQQ__NetAmount__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>SBQQ__Quote__c.SBQQ__LineItemCount__c</field><readable>true</readable></fieldPermissions>
+    <!-- Phase 38 contract family pop-up: the quote and order links of a contract -->
+    <fieldPermissions><editable>false</editable><field>SBQQ__Quote__c.SBQQ__MasterContract__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>SBQQ__Quote__c.SBQQ__Opportunity2__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>SBQQ__Quote__c.SBQQ__StartDate__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Order.SBQQ__Quote__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Order.Legacy_CPQ_Order__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>OrderItem.SBQQ__ContractAction__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>SBQQ__QuoteLine__c.SBQQ__Product__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>SBQQ__QuoteLine__c.SBQQ__SegmentIndex__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>SBQQ__QuoteLine__c.SBQQ__RequiredBy__c</field><readable>true</readable></fieldPermissions>
@@ -88,6 +95,7 @@
     <fieldPermissions><editable>false</editable><field>Migration_Field_Mapping__c.Validation_Snapshot__c</field><readable>true</readable></fieldPermissions>
     <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Account</object><viewAllRecords>false</viewAllRecords></objectPermissions>
     <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Opportunity</object><viewAllRecords>false</viewAllRecords></objectPermissions>
+    <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Order</object><viewAllRecords>false</viewAllRecords></objectPermissions>
     <objectPermissions><allowCreate>false</allowCreate><allowDelete>true</allowDelete><allowEdit>true</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Quote</object><viewAllRecords>false</viewAllRecords></objectPermissions>
     <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>SBQQ__Quote__c</object><viewAllRecords>false</viewAllRecords></objectPermissions>
     <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>SBQQ__QuoteLine__c</object><viewAllRecords>false</viewAllRecords></objectPermissions>

@@ -1,0 +1,85 @@
+<template>
+    <lightning-modal-header label={title}></lightning-modal-header>
+    <lightning-modal-body>
+        <template lwc:if={loading}>
+            <div class="slds-is-relative slds-p-around_xx-large"><lightning-spinner alternative-text="Loading the contract family" size="medium"></lightning-spinner></div>
+        </template>
+        <template lwc:elseif={errorMessage}>
+            <div class="slds-notify slds-notify_alert slds-alert_error slds-m-bottom_small" role="alert">
+                <h2>{errorMessage}</h2>
+            </div>
+            <lightning-button label="Retry" icon-name="utility:refresh" onclick={handleRetry}></lightning-button>
+        </template>
+        <template lwc:else>
+            <div class="summary">
+                <div>
+                    CPQ contract <a href={header.contractUrl} target="_blank">{header.contractNumber}</a>
+                    · Account <a href={header.accountUrl} target="_blank">{header.accountName}</a>
+                    · {header.dates} · {header.size}
+                </div>
+                <div class="summary-status">
+                    <span class={header.statusClass}>{header.status}</span>
+                    <template lwc:if={header.detail}><span class="muted">{header.detail}</span></template>
+                    <span>RCA contract:
+                        <template lwc:if={header.rcaUrl}><a href={header.rcaUrl} target="_blank">{header.rcaLabel}</a></template>
+                        <template lwc:else>—</template>
+                    </span>
+                </div>
+            </div>
+
+            <ol class="timeline" aria-label="Contract family, oldest first">
+                <template for:each={members} for:item="m">
+                    <li key={m.key} class="member">
+                        <div class="rail" aria-hidden="true"><span class={m.dotClass}></span><span class="line"></span></div>
+                        <div class="content">
+                            <div class="member-head">
+                                <strong>{m.date}</strong>
+                                <span class={m.chipClass}>{m.label}</span>
+                                <template lwc:if={m.hasAmount}>
+                                    <span class="amount"><lightning-formatted-number value={m.amount} minimum-fraction-digits="2" maximum-fraction-digits="2"></lightning-formatted-number></span>
+                                </template>
+                            </div>
+                            <div class="facts">
+                                <div>
+                                    <div class="fact-label">Quote</div>
+                                    <a href={m.quoteUrl} target="_blank">{m.quoteName}</a> · {m.quoteType}
+                                    <template lwc:if={m.quoteStatus}><span class="muted"> · {m.quoteStatus}</span></template>
+                                </div>
+                                <div>
+                                    <div class="fact-label">Sales deal</div>
+                                    <template lwc:if={m.hasOpportunity}>
+                                        <a href={m.opportunityUrl} target="_blank">{m.opportunityName}</a>
+                                        <template lwc:if={m.opportunityStage}><span class="muted"> · {m.opportunityStage}</span></template>
+                                    </template>
+                                    <template lwc:else><span class="muted">none</span></template>
+                                </div>
+                                <div>
+                                    <div class="fact-label">Order</div>
+                                    <template lwc:if={m.hasOrder}>
+                                        <a href={m.orderUrl} target="_blank">{m.orderNumber}</a> · {m.orderStatus}
+                                    </template>
+                                    <template lwc:else><span class="muted">not ordered</span></template>
+                                </div>
+                                <div class="span2">
+                                    <div class="fact-label">Products</div>
+                                    {m.productsText}
+                                </div>
+                                <div>
+                                    <div class="fact-label">RCA</div>
+                                    <span class={m.statusClass}>{m.migrationStatus}</span>
+                                    <template lwc:if={m.errorCode}><span class="muted"> {m.errorCode}</span></template>
+                                    <template lwc:if={m.hasRca}>
+                                        <div><a href={m.rcaUrl} target="_blank">{m.rcaLabel}</a></div>
+                                    </template>
+                                </div>
+                            </div>
+                        </div>
+                    </li>
+                </template>
+            </ol>
+        </template>
+    </lightning-modal-body>
+    <lightning-modal-footer>
+        <lightning-button label="Close" onclick={handleClose}></lightning-button>
+    </lightning-modal-footer>
+</template>

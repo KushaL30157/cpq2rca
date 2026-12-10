@@ -28,6 +28,39 @@ public with sharing class ContractMigrationController {
         @AuraEnabled public Id rcaContractId;
     }
 
+    /** One contract and its family (Phase 38, D-157): the "View family" pop-up of the Contracts tab. View only. */
+    public class ContractFamily {
+        @AuraEnabled public ContractRow contract;
+        @AuraEnabled public Id accountId;
+        @AuraEnabled public String rcaContractNumber;
+        @AuraEnabled public List<FamilyMember> members;
+    }
+
+    /** One quote of the family with one of its orders (a quote with several orders gives one member per order). */
+    public class FamilyMember {
+        @AuraEnabled public String label;            // Original sale, Amend 1..n, Amendment (no order), Draft amendment
+        @AuraEnabled public String kind;             // Original, Amendment, Draft
+        @AuraEnabled public Id quoteId;
+        @AuraEnabled public String quoteName;
+        @AuraEnabled public String quoteType;
+        @AuraEnabled public String quoteStatus;
+        @AuraEnabled public Date quoteStartDate;
+        @AuraEnabled public Decimal quoteNetAmount;
+        @AuraEnabled public Id opportunityId;
+        @AuraEnabled public String opportunityName;
+        @AuraEnabled public String opportunityStage;
+        @AuraEnabled public Id orderId;
+        @AuraEnabled public String orderNumber;
+        @AuraEnabled public String orderStatus;
+        @AuraEnabled public Date orderDate;
+        @AuraEnabled public Decimal orderTotal;
+        @AuraEnabled public String products;         // order lines: "CODE x10 (New), ..."
+        @AuraEnabled public String migrationStatus;  // Succeeded, No RCA order, Not migrated, or the draft's job status
+        @AuraEnabled public String errorCode;
+        @AuraEnabled public Id rcaRecordId;          // RCA order (Legacy_CPQ_Order__c) or RCA amendment quote (draft's job)
+        @AuraEnabled public String rcaRecordName;
+    }
+
     public class BatchStatus {
         @AuraEnabled public Migration_Batch__c batch;
         @AuraEnabled public List<Migration_Job__c> jobs;
@@ -60,21 +93,133 @@ public with sharing class ContractMigrationController {
         for (Contract c : contracts) {
             Migration_Job__c j = jobs.get(String.valueOf(c.Id));
             if (!matches(migrationFilter, j?.Status__c)) { continue; }
-            ContractRow r = new ContractRow();
-            r.id = c.Id;
-            r.contractNumber = c.ContractNumber;
-            r.testCase = c.Migration_Test_Case__c;
-            r.accountName = c.Account?.Name;
-            r.startDate = c.StartDate;
-            r.endDate = c.EndDate;
-            r.status = c.Status;
-            r.migrationStatus = j?.Status__c;
-            r.stage = j?.Stage__c;
-            r.errorCode = j?.Error_Code__c;
-            r.rcaContractId = j?.RCA_Contract__c;
-            rows.add(r);
+            rows.add(toRow(c, j));
         }
         return rows;
+    }
+
+    /**
+     * The family of one CPQ contract (Phase 38, D-157), with the same rules as contract discovery (discover.py R1-R3):
+     * - Original sale: Contract.SBQQ__Quote__c and its orders (Order.SBQQ__Quote__c).
+     * - Amend 1..n: the other quotes with SBQQ__MasterContract__c = the contract (renewals are hidden), one member per
+     *   order, by order EffectiveDate then CreatedDate; numbered per quote in that order.
+     * - Then quotes without an order: an ordered one is "Amendment (no order)", an unordered one "Draft amendment"
+     *   (migrated on the Quotes tab; its RCA side is the job keyed by the quote Id).
+     * - Contract.SBQQ__Order__c is not used (CPQ moves it to the latest order, R3).
+     * Not cacheable: the pop-up loads it on every open, so it shows the latest migration result.
+     */
+    @AuraEnabled
+    public static ContractFamily getContractFamily(Id contractId) {
+        List<Contract> found = [SELECT Id, ContractNumber, Migration_Test_Case__c, AccountId, Account.Name, StartDate, EndDate,
+                                       Status, SBQQ__Quote__c, Legacy_CPQ_Contract__c
+                                FROM Contract WHERE Id = :contractId];
+        if (found.isEmpty() || found[0].SBQQ__Quote__c == null || found[0].Legacy_CPQ_Contract__c != null) {
+            throw error('This is not a CPQ contract.');
+        }
+        Contract c = found[0];
+        Id originalId = c.SBQQ__Quote__c;
+        Map<Id, SBQQ__Quote__c> quotes = new Map<Id, SBQQ__Quote__c>([
+            SELECT Id, Name, SBQQ__Type__c, SBQQ__Status__c, SBQQ__Ordered__c, SBQQ__StartDate__c, SBQQ__NetAmount__c,
+                   SBQQ__Opportunity2__c, SBQQ__Opportunity2__r.Name, SBQQ__Opportunity2__r.StageName
+            FROM SBQQ__Quote__c
+            WHERE Id = :originalId OR (SBQQ__MasterContract__c = :c.Id AND SBQQ__Type__c != 'Renewal')
+            ORDER BY CreatedDate, Name]);
+        List<Order> orders = [SELECT Id, OrderNumber, Status, EffectiveDate, TotalAmount, SBQQ__Quote__c FROM Order
+                              WHERE SBQQ__Quote__c IN :quotes.keySet() AND Legacy_CPQ_Order__c = null
+                              ORDER BY EffectiveDate, CreatedDate];
+
+        Set<String> orderKeys = new Set<String>();
+        for (Order o : orders) { orderKeys.add(String.valueOf(o.Id)); }
+        Map<Id, List<String>> products = new Map<Id, List<String>>();
+        for (OrderItem i : [SELECT OrderId, Product2.ProductCode, Product2.Name, Quantity, SBQQ__ContractAction__c
+                            FROM OrderItem WHERE OrderId IN :orders ORDER BY OrderId, OrderItemNumber]) {
+            if (!products.containsKey(i.OrderId)) { products.put(i.OrderId, new List<String>()); }
+            String code = String.isBlank(i.Product2?.ProductCode) ? i.Product2?.Name : i.Product2.ProductCode;
+            String qty = i.Quantity == null ? '' : ' x' + i.Quantity.stripTrailingZeros().toPlainString();
+            String action = String.isBlank(i.SBQQ__ContractAction__c) ? '' : ' (' + i.SBQQ__ContractAction__c + ')';
+            products.get(i.OrderId).add(code + qty + action);
+        }
+        Map<String, Order> rcaOrders = new Map<String, Order>();
+        for (Order o : [SELECT Id, OrderNumber, Legacy_CPQ_Order__c FROM Order WHERE Legacy_CPQ_Order__c IN :orderKeys]) {
+            rcaOrders.put(o.Legacy_CPQ_Order__c, o);
+        }
+
+        // quotes without an order: their place in the family and, for drafts, their Quotes tab job
+        Set<Id> quotesWithOrder = new Set<Id>();
+        for (Order o : orders) { quotesWithOrder.add(o.SBQQ__Quote__c); }
+        Set<String> jobKeys = new Set<String>{ String.valueOf(c.Id) };
+        for (SBQQ__Quote__c q : quotes.values()) {
+            if (q.Id != originalId && !quotesWithOrder.contains(q.Id) && !q.SBQQ__Ordered__c) { jobKeys.add(String.valueOf(q.Id)); }
+        }
+        Map<String, Migration_Job__c> jobs = new Map<String, Migration_Job__c>();
+        for (Migration_Job__c j : [SELECT Idempotency_Key__c, Status__c, Stage__c, Error_Code__c, RCA_Contract__c,
+                                          RCA_Contract__r.ContractNumber, RCA_Quote__c, RCA_Quote__r.QuoteNumber
+                                   FROM Migration_Job__c WHERE Idempotency_Key__c IN :jobKeys]) {
+            jobs.put(j.Idempotency_Key__c, j);
+        }
+        Migration_Job__c contractJob = jobs.get(String.valueOf(c.Id));
+        Boolean contractMigrated = contractJob?.Status__c == 'Succeeded';
+
+        List<FamilyMember> originals = new List<FamilyMember>();
+        List<FamilyMember> amendments = new List<FamilyMember>();
+        Map<Id, Integer> amendNumber = new Map<Id, Integer>();
+        for (Order o : orders) {
+            SBQQ__Quote__c q = quotes.get(o.SBQQ__Quote__c);
+            FamilyMember m;
+            if (q.Id == originalId) {
+                m = member(q, 'Original sale', 'Original');
+                originals.add(m);
+            } else {
+                if (!amendNumber.containsKey(q.Id)) { amendNumber.put(q.Id, amendNumber.size() + 1); }
+                m = member(q, 'Amend ' + amendNumber.get(q.Id), 'Amendment');
+                amendments.add(m);
+            }
+            m.orderId = o.Id;
+            m.orderNumber = o.OrderNumber;
+            m.orderStatus = o.Status;
+            m.orderDate = o.EffectiveDate;
+            m.orderTotal = o.TotalAmount;
+            m.products = products.containsKey(o.Id) ? String.join(products.get(o.Id), ', ') : null;
+            Order rca = rcaOrders.get(String.valueOf(o.Id));
+            if (rca != null) {
+                m.migrationStatus = 'Succeeded';
+                m.rcaRecordId = rca.Id;
+                m.rcaRecordName = rca.OrderNumber;
+            } else {
+                m.migrationStatus = contractMigrated ? 'No RCA order' : 'Not migrated';
+            }
+        }
+        List<FamilyMember> withoutOrder = new List<FamilyMember>();
+        for (SBQQ__Quote__c q : quotes.values()) {
+            if (quotesWithOrder.contains(q.Id)) { continue; }
+            if (q.Id == originalId) {
+                FamilyMember m = member(q, 'Original sale', 'Original');
+                m.migrationStatus = 'Not migrated';
+                originals.add(m);
+            } else if (q.SBQQ__Ordered__c) {
+                FamilyMember m = member(q, 'Amendment (no order)', 'Amendment');
+                m.migrationStatus = 'Not migrated';
+                withoutOrder.add(m);
+            } else {
+                FamilyMember m = member(q, 'Draft amendment', 'Draft');
+                Migration_Job__c j = jobs.get(String.valueOf(q.Id));
+                m.migrationStatus = j == null || String.isBlank(j.Status__c) ? 'Not migrated' : j.Status__c;
+                m.errorCode = j?.Error_Code__c;
+                m.rcaRecordId = j?.RCA_Quote__c;
+                m.rcaRecordName = j?.RCA_Quote__r?.QuoteNumber;
+                withoutOrder.add(m);
+            }
+        }
+
+        ContractFamily f = new ContractFamily();
+        f.contract = toRow(c, contractJob);
+        f.accountId = c.AccountId;
+        f.rcaContractNumber = contractJob?.RCA_Contract__r?.ContractNumber;
+        f.members = new List<FamilyMember>();
+        f.members.addAll(originals);
+        f.members.addAll(amendments);
+        f.members.addAll(withoutOrder);
+        return f;
     }
 
     /** Creates a Contract Migration batch with one job per selected CPQ contract and dispatches it. Returns the batch Id. */
@@ -157,6 +302,38 @@ public with sharing class ContractMigrationController {
     }
 
     // ---------- helpers ----------
+
+    private static ContractRow toRow(Contract c, Migration_Job__c j) {
+        ContractRow r = new ContractRow();
+        r.id = c.Id;
+        r.contractNumber = c.ContractNumber;
+        r.testCase = c.Migration_Test_Case__c;
+        r.accountName = c.Account?.Name;
+        r.startDate = c.StartDate;
+        r.endDate = c.EndDate;
+        r.status = c.Status;
+        r.migrationStatus = j?.Status__c;
+        r.stage = j?.Stage__c;
+        r.errorCode = j?.Error_Code__c;
+        r.rcaContractId = j?.RCA_Contract__c;
+        return r;
+    }
+
+    private static FamilyMember member(SBQQ__Quote__c q, String label, String kind) {
+        FamilyMember m = new FamilyMember();
+        m.label = label;
+        m.kind = kind;
+        m.quoteId = q.Id;
+        m.quoteName = q.Name;
+        m.quoteType = q.SBQQ__Type__c;
+        m.quoteStatus = q.SBQQ__Status__c;
+        m.quoteStartDate = q.SBQQ__StartDate__c;
+        m.quoteNetAmount = q.SBQQ__NetAmount__c;
+        m.opportunityId = q.SBQQ__Opportunity2__c;
+        m.opportunityName = q.SBQQ__Opportunity2__r?.Name;
+        m.opportunityStage = q.SBQQ__Opportunity2__r?.StageName;
+        return m;
+    }
 
     private static Migration_Job__c requeue(Migration_Job__c j, Id batchId) {
         j.Migration_Batch__c = batchId;
