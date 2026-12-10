@@ -56,6 +56,106 @@ private class ContractMigrationControllerTest {
         Assert.areEqual('TC-01 Initial sale only', rows[0].testCase);
     }
 
+    static Order order(Id accId, Id quoteId, Date effective) {
+        return new Order(AccountId = accId, SBQQ__Quote__c = quoteId, EffectiveDate = effective, Status = 'Draft',
+                         Pricebook2Id = Test.getStandardPricebookId());
+    }
+
+    @IsTest
+    static void familyListsOriginalThenAmendmentsByOrderDateThenQuotesWithoutOrder() {
+        Contract c = [SELECT Id, AccountId, SBQQ__Quote__c FROM Contract WHERE Id = :cpqContractIds()[0]];
+        Id rcaContract = [SELECT Id FROM Contract WHERE Legacy_CPQ_Contract__c != null].Id;
+        Opportunity opp = new Opportunity(Name = 'CTRTEST Opp', StageName = 'Prospecting', CloseDate = Date.newInstance(2026, 1, 1), AccountId = c.AccountId);
+        insert opp;
+        SBQQ.TriggerControl.disable();
+        SBQQ__Quote__c amendA, amendB, noOrder, draft, renewal;
+        Order original, rcaOrder;
+        try {
+            update new SBQQ__Quote__c(Id = c.SBQQ__Quote__c, SBQQ__Opportunity2__c = opp.Id);
+            amendA = new SBQQ__Quote__c(SBQQ__Type__c = 'Amendment', SBQQ__Ordered__c = true, SBQQ__MasterContract__c = c.Id, SBQQ__Account__c = c.AccountId);
+            amendB = new SBQQ__Quote__c(SBQQ__Type__c = 'Amendment', SBQQ__Ordered__c = true, SBQQ__MasterContract__c = c.Id, SBQQ__Account__c = c.AccountId);
+            noOrder = new SBQQ__Quote__c(SBQQ__Type__c = 'Amendment', SBQQ__Ordered__c = true, SBQQ__MasterContract__c = c.Id, SBQQ__Account__c = c.AccountId);
+            draft = new SBQQ__Quote__c(SBQQ__Type__c = 'Amendment', SBQQ__Ordered__c = false, SBQQ__MasterContract__c = c.Id, SBQQ__Account__c = c.AccountId);
+            renewal = new SBQQ__Quote__c(SBQQ__Type__c = 'Renewal', SBQQ__Ordered__c = true, SBQQ__MasterContract__c = c.Id, SBQQ__Account__c = c.AccountId);
+            insert new List<SBQQ__Quote__c>{ amendA, amendB, noOrder, draft, renewal };
+            original = order(c.AccountId, c.SBQQ__Quote__c, Date.newInstance(2026, 1, 1));
+            List<Order> orders = new List<Order>{
+                original,
+                order(c.AccountId, amendA.Id, Date.newInstance(2026, 7, 1)),   // created first, dated later: Amend 2
+                order(c.AccountId, amendA.Id, Date.newInstance(2026, 7, 1)),   // an order split: a second Amend 2
+                order(c.AccountId, amendB.Id, Date.newInstance(2026, 4, 1)),   // Amend 1
+                order(c.AccountId, renewal.Id, Date.newInstance(2027, 1, 1))   // renewals are hidden
+            };
+            insert orders;
+            Product2 p = new Product2(Name = 'CTRTEST Product', ProductCode = 'CTR-SUB', IsActive = true);
+            insert p;
+            PricebookEntry pbe = new PricebookEntry(Pricebook2Id = Test.getStandardPricebookId(), Product2Id = p.Id, UnitPrice = 100, IsActive = true);
+            insert pbe;
+            insert new OrderItem(OrderId = original.Id, PricebookEntryId = pbe.Id, Product2Id = p.Id, Quantity = 10, UnitPrice = 100);
+            rcaOrder = new Order(AccountId = c.AccountId, EffectiveDate = Date.newInstance(2026, 1, 1), Status = 'Draft',
+                                 Legacy_CPQ_Order__c = String.valueOf(original.Id));
+            insert rcaOrder;
+        } finally {
+            SBQQ.TriggerControl.enable();
+        }
+        Migration_Batch__c b = new Migration_Batch__c(Type__c = 'Contract Migration', Status__c = 'Completed');
+        insert b;
+        insert new List<Migration_Job__c>{
+            new Migration_Job__c(Migration_Batch__c = b.Id, Source_Type__c = 'Contract', CPQ_Contract__c = c.Id,
+                Idempotency_Key__c = String.valueOf(c.Id), Status__c = 'Succeeded', RCA_Contract__c = rcaContract),
+            new Migration_Job__c(Migration_Batch__c = b.Id, Source_Type__c = 'Quote', CPQ_Quote__c = draft.Id,
+                Idempotency_Key__c = String.valueOf(draft.Id), Status__c = 'Failed', Error_Code__c = 'CONTRACT_NOT_MIGRATED')
+        };
+
+        ContractMigrationController.ContractFamily f = ContractMigrationController.getContractFamily(c.Id);
+        List<String> labels = new List<String>();
+        for (ContractMigrationController.FamilyMember m : f.members) { labels.add(m.label); }
+        Assert.areEqual('Original sale,Amend 1,Amend 2,Amend 2,Amendment (no order),Draft amendment', String.join(labels, ','));
+        Assert.areEqual(c.AccountId, f.accountId);
+        Assert.areEqual('Succeeded', f.contract.migrationStatus);
+        Assert.isNotNull(f.rcaContractNumber);
+
+        ContractMigrationController.FamilyMember o = f.members[0];
+        Assert.areEqual(original.Id, o.orderId);
+        Assert.areEqual('CTR-SUB x10', o.products);
+        Assert.areEqual('CTRTEST Opp', o.opportunityName);
+        Assert.areEqual('Prospecting', o.opportunityStage);
+        Assert.areEqual('Succeeded', o.migrationStatus);
+        Assert.areEqual(rcaOrder.Id, o.rcaRecordId);
+        Assert.areEqual(amendB.Id, f.members[1].quoteId);
+        Assert.areEqual('No RCA order', f.members[1].migrationStatus, 'contract migrated, but no RCA order for this CPQ order');
+        Assert.areEqual(amendA.Id, f.members[2].quoteId);
+        Assert.areEqual(amendA.Id, f.members[3].quoteId);
+        Assert.areNotEqual(f.members[2].orderId, f.members[3].orderId);
+        Assert.areEqual(noOrder.Id, f.members[4].quoteId);
+        Assert.isNull(f.members[4].orderId);
+        ContractMigrationController.FamilyMember d = f.members[5];
+        Assert.areEqual(draft.Id, d.quoteId);
+        Assert.areEqual('Draft', d.kind);
+        Assert.areEqual('Failed', d.migrationStatus);
+        Assert.areEqual('CONTRACT_NOT_MIGRATED', d.errorCode);
+        for (ContractMigrationController.FamilyMember m : f.members) {
+            Assert.areNotEqual(renewal.Id, m.quoteId, 'renewals are hidden');
+        }
+    }
+
+    @IsTest
+    static void familyOfContractWithoutOrdersAndOfNonCpqContract() {
+        ContractMigrationController.ContractFamily f = ContractMigrationController.getContractFamily(cpqContractIds()[0]);
+        Assert.areEqual(1, f.members.size());
+        Assert.areEqual('Original sale', f.members[0].label);
+        Assert.isNull(f.members[0].orderId);
+        Assert.areEqual('Not migrated', f.members[0].migrationStatus);
+        Assert.isNull(f.contract.migrationStatus);
+        Id rca = [SELECT Id FROM Contract WHERE Legacy_CPQ_Contract__c != null].Id;
+        try {
+            ContractMigrationController.getContractFamily(rca);
+            Assert.fail('expected a rejection');
+        } catch (AuraHandledException e) {
+            Assert.areEqual('This is not a CPQ contract.', e.getMessage());
+        }
+    }
+
     @IsTest
     static void startCreatesContractBatchAndDispatches() {
         accept();

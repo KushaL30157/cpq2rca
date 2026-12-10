@@ -8,6 +8,7 @@ import startContractMigration from '@salesforce/apex/ContractMigrationController
 import getContractBatchStatus from '@salesforce/apex/ContractMigrationController.getContractBatchStatus';
 import retryContractFailed from '@salesforce/apex/ContractMigrationController.retryContractFailed';
 import getFilterOptions from '@salesforce/apex/MigrationConsoleController.getFilterOptions';
+import ContractFamilyModal from 'c/contractFamilyModal';
 
 const POLL_MS = 5000;
 const MAX_SELECTED = 20;
@@ -17,16 +18,18 @@ const toOptions = (values) => (values || []).map((v) => ({ label: v, value: v })
 const link = (id) => (id ? '/' + id : null);
 
 const CONTRACT_COLUMNS = [
+    // Phase 38 (D-157): opens the contract's family (original sale, amendments, drafts) in a pop-up
+    { type: 'button-icon', fixedWidth: 44, typeAttributes: { iconName: 'utility:hierarchy', name: 'view_family',
+        title: 'View family', alternativeText: 'View family', variant: 'bare' } },
     { label: 'Test Case', fieldName: 'testCase', initialWidth: 300 },
     { label: 'CPQ Contract', fieldName: 'url', type: 'url', typeAttributes: { label: { fieldName: 'contractNumber' }, target: '_blank' } },
     { label: 'Account', fieldName: 'accountName' },
     { label: 'Start', fieldName: 'startDate', type: 'date-local' },
     { label: 'End', fieldName: 'endDate', type: 'date-local' },
-    { label: 'Status', fieldName: 'status' },
     { label: 'Migration Status', fieldName: 'migrationStatus' },
     { label: 'Stage', fieldName: 'stage' },
     { label: 'Reason', fieldName: 'errorCode' },
-    { label: 'RCA Contract', fieldName: 'rcaUrl', type: 'url', typeAttributes: { label: { fieldName: 'rcaLabel' }, target: '_blank' } }
+    { label: 'Contract', fieldName: 'rcaUrl', type: 'url', typeAttributes: { label: { fieldName: 'rcaLabel' }, target: '_blank' } }
 ];
 
 const JOB_COLUMNS = [
@@ -123,6 +126,14 @@ export default class ContractMigrationPanel extends LightningElement {
     handleRowSelection(event) {
         this.selectedIds = event.detail.selectedRows.map((r) => r.id);
         this.selectedRowKeys = this.selectedIds;
+    }
+
+    handleRowAction(event) {
+        const row = event.detail.row;
+        if (event.detail.action.name === 'view_family') {
+            ContractFamilyModal.open({ size: 'medium', label: 'Contract family', description: 'Contract family',
+                contractId: row.id, contractNumber: row.contractNumber });
+        }
     }
 
     handleTestCasesOnly(event) {
