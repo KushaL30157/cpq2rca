@@ -50,6 +50,10 @@ class Settings(BaseSettings):
     # procedure V2 then sets the line total to it, and each line must equal CPQ to the cent. Needs the rca-pricing/
     # metadata deployed. Off = the Phase 30 behaviour (RCA day-based amounts within the tolerance above).
     contract_pin_cpq_total: bool = False
+    # Phase 39 (D-158): migrate a CPQ contract IN PLACE. The RCA orders, assets and amendment quotes attach to the CPQ
+    # contract itself, which is then marked RCA_Managed__c and moves to the RCA record type. Off = a new RCA contract per
+    # CPQ contract (D-112). New runs only: a retry continues in the mode its first attempt used (load.contract_target).
+    contract_reuse_source: bool = False
 
     # Phase 34: CPQ Draft amendment quotes (SBQQ__Type__c = 'Amendment', not ordered) -> native RCA amendment quotes of the
     # migrated contract, every line pinned to the CPQ net total (app/migration/amendment_quote.py). Needs the Phase 33

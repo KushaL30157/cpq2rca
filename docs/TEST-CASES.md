@@ -111,6 +111,25 @@ The whole catalog was re-seeded and run with six test custom mappings active (de
   `ALREADY_ORDERED`. Its earlier RCA quote 00001817 is kept. Details in
   [Phase 37](phases/Phase-37-Ordered-Quotes-Not-Migrated.md).
 
+### Phase 39 run: contracts migrated in place (11 December 2026)
+
+The service ran with `CONTRACT_REUSE_SOURCE=true` (D-158): no new RCA contract; each CPQ contract carries its own RCA
+orders and assets. Details in [Phase 39](phases/Phase-39-Reuse-CPQ-Contract-Design.md).
+
+- First a single test on TC-04 (00000239): Succeeded, 2 RCA orders and 3 assets on the CPQ contract itself. A
+  before/after snapshot showed no change to its CPQ orders, CPQ quotes or opportunities (so `Order.OpportunityId` on
+  the RCA orders triggers nothing on the CPQ side).
+- Then a re-seed and the whole catalog: contracts batch a1MdN00000850R1UAI, quotes batch a1MdN000008555hUAA. Every
+  case ended as expected above, with the same totals and *Amount Variance* 0.
+- The "RCA contract" of every success is the CPQ contract itself (for example TC-01: 00000251 -> 00000251). Each one
+  is marked RCA Managed and shows the RCA page; no separate RCA contract was created.
+- Every RCA order has its CPQ order, its CPQ quote and its opportunity (D-159).
+- TQ-05/06/07 became RCA amendment quotes of the CPQ contracts themselves (00000260/261/262).
+- TQ-11's base contract (00000263) was migrated afterwards from the console (batch a1MdN00000855VVUAY), after TQ-11
+  had failed with `CONTRACT_NOT_MIGRATED` as expected.
+- Cleanup with `--showcase` deletes a contract migrated in place together with its activated RCA orders (they go to
+  the Recycle Bin); the assets stay, as before.
+
 ## How to demonstrate
 
 **Order matters.** Migrate the contracts before the quotes. If you migrate TQ-05 to TQ-07 before their base
@@ -120,7 +139,8 @@ contracts, they fail with `CONTRACT_NOT_MIGRATED`, which is exactly what TQ-11 s
    - Select every `TC-..` row and the three `TQ-05/06/07 base contract` rows. Do **not** select
      `TQ-11 base contract`.
    - Click **Migrate Selected**.
-   - The success rows show the RCA contract and *Amount Variance* 0. TC-09 and TC-10 fail with their codes.
+   - The success rows show the RCA contract and *Amount Variance* 0. With `CONTRACT_REUSE_SOURCE=true` that is
+     the CPQ contract itself (Phase 39). TC-09 and TC-10 fail with their codes.
 2. **Quotes tab** (with *Test cases only* on):
    - Select every row and click **Migrate Selected**.
    - The success rows migrate and are repriced. TQ-05 to TQ-07 become RCA amendment quotes of the contracts from

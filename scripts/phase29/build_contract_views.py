@@ -37,7 +37,7 @@ for name, label, desc in (("CPQ_Contract", "CPQ Contract", "Contract created by 
 
 
 # ---------- layouts ----------
-def section(label: str, field: str) -> str:
+def section(label: str, field: str, field2: str | None = None) -> str:
     return f"""    <layoutSections>
         <customLabel>true</customLabel>
         <detailHeading>true</detailHeading>
@@ -49,9 +49,20 @@ def section(label: str, field: str) -> str:
                 <field>{field}</field>
             </layoutItems>
         </layoutColumns>
-        <layoutColumns/>
-        <style>TwoColumnsTopToBottom</style>
+{column(field2)}        <style>TwoColumnsTopToBottom</style>
     </layoutSections>
+"""
+
+
+def column(field: str | None) -> str:
+    if not field:
+        return "        <layoutColumns/>\n"
+    return f"""        <layoutColumns>
+            <layoutItems>
+                <behavior>Readonly</behavior>
+                <field>{field}</field>
+            </layoutItems>
+        </layoutColumns>
 """
 
 
@@ -82,7 +93,9 @@ write(APP / f"layouts/{CPQ_LAYOUT}.layout-meta.xml", cpq)
 rca = (SRC / "layouts/Contract-RLM Contract Layout.layout").read_text(encoding="utf-8")
 rca = re.sub(r"    <relatedLists>(?:(?!</relatedLists>).)*<relatedList>SBQQ__Subscription__c\.SBQQ__Contract__c</relatedList>\s*</relatedLists>\n",
              "", rca, flags=re.S)
-rca = add_section(rca, section("Migrated from CPQ", "Legacy_CPQ_Contract__c"))
+# Phase 39 (D-160): no CPQ Amend on the RCA page (a CPQ contract migrated in place gets it too)
+rca = rca.replace("    <customButtons>SBQQ__Amend</customButtons>\n", "")
+rca = add_section(rca, section("Migrated from CPQ", "Legacy_CPQ_Contract__c", "RCA_Managed__c"))
 rca = add_related_before_history(rca, related("Contract.Migrated_To_RCA_Contract__c", ("CONTRACT.CONTRACT_NUMBER", "CONTRACT.STATUS", "CONTRACT.START_DATE"))
                                  + related("Migration_Job__c.RCA_Contract__c", JOB_FIELDS + ("CPQ_Contract__c",)))
 write(APP / f"layouts/{RCA_LAYOUT}.layout-meta.xml", rca)

@@ -17,6 +17,7 @@
     <fieldPermissions><editable>false</editable><field>SBQQ__Quote__c.SBQQ__Type__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>SBQQ__Quote__c.Migration_Test_Case__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>Contract.Migration_Test_Case__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Contract.RCA_Managed__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>SBQQ__Quote__c.SBQQ__Ordered__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>SBQQ__Quote__c.SBQQ__Status__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>SBQQ__Quote__c.SBQQ__Account__c</field><readable>true</readable></fieldPermissions>
@@ -28,6 +29,8 @@
     <fieldPermissions><editable>false</editable><field>SBQQ__Quote__c.SBQQ__StartDate__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>Order.SBQQ__Quote__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>Order.Legacy_CPQ_Order__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Order.Migrated_From_CPQ_Order__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Order.Migrated_From_CPQ_Quote__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>OrderItem.SBQQ__ContractAction__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>SBQQ__QuoteLine__c.SBQQ__Product__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>SBQQ__QuoteLine__c.SBQQ__SegmentIndex__c</field><readable>true</readable></fieldPermissions>

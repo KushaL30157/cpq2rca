@@ -1,6 +1,7 @@
 """Contract migration reason / error codes (Phase 22 section 6). Written to Migration_Job__c.Error_Code__c."""
 DISCOVERY_INCOMPLETE = "DISCOVERY_INCOMPLETE"
 NOT_A_CPQ_CONTRACT = "NOT_A_CPQ_CONTRACT"
+ALREADY_MIGRATED = "ALREADY_MIGRATED"                  # Phase 39: the CPQ contract was migrated in place (RCA_Managed__c)
 HAS_AMENDMENTS = "HAS_AMENDMENTS"                      # lifted in Phase 30
 RENEWAL_ORIGIN_NOT_SUPPORTED = "RENEWAL_ORIGIN_NOT_SUPPORTED"
 SHARED_ORDER = "SHARED_ORDER"

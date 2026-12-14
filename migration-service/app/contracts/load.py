@@ -5,6 +5,9 @@ continues where the last attempt stopped and never duplicates. Nothing is delete
   1 target Contract (Draft) + RLM usage  ->  2 activate Contract  ->  3 Draft Order + usage + OrderAction(Add)
   4 lines + bundle relationships  ->  5 Force pricing once; every line must equal CPQ  ->  6 activate Order
   7 wait for the org flow to assetize; correlate one asset per line  ->  8 marker on the source CPQ contract
+
+Phase 39 (D-158), CONTRACT_REUSE_SOURCE: step 1 creates nothing; the CPQ contract itself gets the RLM usage, is activated
+if it isn't yet, and carries the RCA orders; the marker is RCA_Managed__c. Proven live in the 39b spike (TC-02).
 """
 import logging
 import time
@@ -36,6 +39,7 @@ class LoadResult:
     contract_id: str
     order_id: str
     assets: dict[str, str] = field(default_factory=dict)      # CPQ line Id -> RCA asset Id
+    reused: bool = False                                       # Phase 39: the CPQ contract itself is the RCA contract
 
 
 @dataclass
@@ -45,11 +49,31 @@ class Timing:
     poll_s: float = 3
 
 
+def contract_target(sf: SalesforceClient, source_contract: str, reuse_setting: bool) -> tuple[dict | None, bool]:
+    """Phase 39 (D-158): which contract the RCA orders go on, and whether it is the CPQ contract itself.
+    A retry continues in the mode of its first attempt, whatever the switch says now:
+      a separate RCA contract keyed by Legacy_CPQ_Contract__c exists   -> that contract (new-contract mode, D-112)
+      the CPQ contract is RCA_Managed__c, or already has RCA orders    -> the CPQ contract (reuse mode)
+      otherwise                                                        -> the switch decides
+    Returns (existing contract row {Id, Status} or None when a new one is to be created, reused)."""
+    separate = _find_one(sf, "Contract", "Id, Status", "Legacy_CPQ_Contract__c", source_contract)
+    if separate:
+        return separate, False
+    source = rest.query(sf, f"SELECT Id, Status, RCA_Managed__c FROM Contract WHERE Id = '{lit(source_contract)}'")[0]
+    started_in_place = source.get("RCA_Managed__c") or rest.query(
+        sf, f"SELECT Id FROM Order WHERE ContractId = '{lit(source_contract)}' AND Legacy_CPQ_Order__c != null LIMIT 1")
+    if started_in_place or reuse_setting:
+        return source, True
+    return None, False
+
+
 def load(sf: SalesforceClient, plan: ContractPlan, stage: Callable[[str], None] = lambda s: None,
-         timing: Timing = Timing(), mark_source: bool = True) -> LoadResult:
+         timing: Timing = Timing(), mark_source: bool = True, reuse: bool = False) -> LoadResult:
+    """reuse (Phase 39): the CONTRACT_REUSE_SOURCE switch; contract_target decides for a retry."""
     source_contract = plan.contract["Legacy_CPQ_Contract__c"]
     stage("Contract")
-    contract = _find_one(sf, "Contract", "Id, Status", "Legacy_CPQ_Contract__c", source_contract)
+    contract, reused = contract_target(sf, source_contract, reuse)
+    # reuse: no Contract insert; the CPQ contract gets the RCA usage and is activated in place if needed (spike Q3, Q6)
     contract_id = contract["Id"] if contract else _create(sf, "Contract", plan.contract)
     _ensure_usage(sf, contract_id)
     if not contract or contract["Status"] != "Activated":
@@ -78,12 +102,17 @@ def load(sf: SalesforceClient, plan: ContractPlan, stage: Callable[[str], None] 
     assets = _wait_for_assets(sf, plan, items, timing)
     if mark_source:
         mark(sf, source_contract, contract_id, stage)
-    return LoadResult(contract_id, order_id, assets)
+    return LoadResult(contract_id, order_id, assets, reused)
 
 
 def mark(sf: SalesforceClient, source_contract: str, contract_id: str, stage: Callable[[str], None] = lambda s: None) -> None:
+    """Last step, once everything matches. A separate RCA contract: Migrated_To_RCA_Contract__c on the CPQ contract (D-117).
+    Migrated in place (contract_id is the CPQ contract): RCA_Managed__c, which also moves it to the RCA record type (D-160)."""
     stage("Marker")
-    _patch(sf, "Contract", source_contract, {"Migrated_To_RCA_Contract__c": contract_id}, codes.SF_WRITE_REJECTED)
+    if contract_id == source_contract:
+        _patch(sf, "Contract", source_contract, {"RCA_Managed__c": True}, codes.SF_WRITE_REJECTED)
+    else:
+        _patch(sf, "Contract", source_contract, {"Migrated_To_RCA_Contract__c": contract_id}, codes.SF_WRITE_REJECTED)
 
 
 # ---------- Phase 30: amendment / cancellation / net-new replay ----------

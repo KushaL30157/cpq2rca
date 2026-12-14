@@ -75,7 +75,10 @@ def migrate_contract(sf: SalesforceClient, job_id: str, contract_id: str, reques
             if custom.get("skipped"):
                 snapshot["customMappingsSkipped"] = custom["skipped"]
         stage("Contract", Mapping_Snapshot__c=json.dumps(snapshot, default=str))
-        result = load(sf, plan, stage=lambda name: stage(name), mark_source=False)
+        result = load(sf, plan, stage=lambda name: stage(name), mark_source=False,
+                      reuse=get_settings().contract_reuse_source)
+        # Phase 39 (D-158): in place, the plan's Contract record (and any Contract custom mapping) isn't written
+        snapshot["contractMode"] = "reuse" if result.reused else "new"
         assets = dict(result.assets)
         variances = []
         for k, ap in enumerate(amendment_plans, start=1):

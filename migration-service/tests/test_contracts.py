@@ -37,7 +37,7 @@ def line(lid, product, qty, unit, total, end="2026-12-31", contract_id=C, order_
 
 def discovery(lines, subs=None, amendments=(), **kw):
     d = Discovery(C, contract=kw.pop("contract", contract()), original_orders=[order()], amendment_orders=list(amendments),
-                  lines=lines, subscriptions=subs or [], primary_contact="003PC")
+                  lines=lines, subscriptions=subs or [], primary_contact="003PC", quotes=kw.pop("quotes", []))
     return d
 
 
