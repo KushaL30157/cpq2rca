@@ -36,6 +36,23 @@
     <fieldPermissions><editable>false</editable><field>SBQQ__QuoteLine__c.SBQQ__SegmentIndex__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>SBQQ__QuoteLine__c.SBQQ__RequiredBy__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>SBQQ__QuoteLine__c.SBQQ__Bundle__c</field><readable>true</readable></fieldPermissions>
+    <!-- Phase 40 (D-162): the "View lines" pop-up of the Quotes tab -->
+    <fieldPermissions><editable>false</editable><field>SBQQ__QuoteLine__c.SBQQ__Number__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>SBQQ__QuoteLine__c.SBQQ__ProductCode__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>SBQQ__QuoteLine__c.SBQQ__ProductName__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>SBQQ__QuoteLine__c.SBQQ__Quantity__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>SBQQ__QuoteLine__c.SBQQ__ListPrice__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>SBQQ__QuoteLine__c.SBQQ__Discount__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>SBQQ__QuoteLine__c.SBQQ__NetPrice__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>SBQQ__QuoteLine__c.SBQQ__NetTotal__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>SBQQ__QuoteLine__c.SBQQ__EffectiveStartDate__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>SBQQ__QuoteLine__c.SBQQ__EffectiveEndDate__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>SBQQ__QuoteLine__c.SBQQ__SegmentKey__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>SBQQ__QuoteLine__c.SBQQ__SegmentLabel__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>SBQQ__QuoteLine__c.SBQQ__Dimension__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>SBQQ__QuoteLine__c.SBQQ__Group__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>SBQQ__QuoteLine__c.SBQQ__ChargeType__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>SBQQ__QuoteLine__c.SBQQ__BillingFrequency__c</field><readable>true</readable></fieldPermissions>
     <!-- RCA Quote: read the migration fields -->
     <fieldPermissions><editable>false</editable><field>Quote.Legacy_Quote__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>Quote.IsMigrated__c</field><readable>true</readable></fieldPermissions>
@@ -102,6 +119,8 @@
     <objectPermissions><allowCreate>false</allowCreate><allowDelete>true</allowDelete><allowEdit>true</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Quote</object><viewAllRecords>false</viewAllRecords></objectPermissions>
     <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>SBQQ__Quote__c</object><viewAllRecords>false</viewAllRecords></objectPermissions>
     <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>SBQQ__QuoteLine__c</object><viewAllRecords>false</viewAllRecords></objectPermissions>
+    <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>SBQQ__QuoteLineGroup__c</object><viewAllRecords>false</viewAllRecords></objectPermissions>
+    <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>SBQQ__Dimension__c</object><viewAllRecords>false</viewAllRecords></objectPermissions>
     <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Contract</object><viewAllRecords>false</viewAllRecords></objectPermissions>
     <objectPermissions><allowCreate>true</allowCreate><allowDelete>true</allowDelete><allowEdit>true</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Migration_Batch__c</object><viewAllRecords>false</viewAllRecords></objectPermissions>
     <objectPermissions><allowCreate>true</allowCreate><allowDelete>true</allowDelete><allowEdit>true</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Migration_Job__c</object><viewAllRecords>false</viewAllRecords></objectPermissions>

@@ -24,6 +24,8 @@ from pathlib import Path
 ORG = "cpq2rca"
 SF = shutil.which("sf") or shutil.which("sf.cmd")
 ACCOUNT = "MIGTEST Showcase"
+# quote cases: the showcase account plus the 'MIGTEST Demo ...' accounts of TQ-24..TQ-34 (Phase 40)
+QUOTE_ACCOUNTS = "({p}.Name = 'MIGTEST Showcase' OR {p}.Name LIKE 'MIGTEST Demo%')"
 OUT = Path(__file__).resolve().parent / "out"
 
 START = {
@@ -31,7 +33,8 @@ START = {
     AND Migration_Test_Case__c != null AND Legacy_CPQ_Contract__c = null AND (NOT Migration_Test_Case__c LIKE '%leave unmigrated%')]).keySet());
 System.debug(LoggingLevel.ERROR, 'SC RUN batch=' + ContractMigrationController.startContractMigration(ids) + ' n=' + ids.size());""",
     "quotes": """List<Id> ids = new List<Id>(new Map<Id, SBQQ__Quote__c>([SELECT Id FROM SBQQ__Quote__c
-    WHERE SBQQ__Account__r.Name = 'MIGTEST Showcase' AND Migration_Test_Case__c != null AND SBQQ__Ordered__c = false]).keySet());
+    WHERE (SBQQ__Account__r.Name = 'MIGTEST Showcase' OR SBQQ__Account__r.Name LIKE 'MIGTEST Demo%')
+    AND Migration_Test_Case__c != null AND SBQQ__Ordered__c = false]).keySet());
 System.debug(LoggingLevel.ERROR, 'SC RUN batch=' + MigrationConsoleController.startMigration(ids) + ' n=' + ids.size());""",
 }
 
@@ -124,11 +127,13 @@ def contract_rows() -> list[dict]:
 
 def quote_rows() -> list[dict]:
     quotes = q("SELECT Id, Name, SBQQ__Type__c, SBQQ__Ordered__c, SBQQ__NetAmount__c, Migration_Test_Case__c FROM SBQQ__Quote__c "
-               f"WHERE SBQQ__Account__r.Name = '{ACCOUNT}' AND Migration_Test_Case__c != null ORDER BY Migration_Test_Case__c")
+               f"WHERE {QUOTE_ACCOUNTS.format(p='SBQQ__Account__r')} AND Migration_Test_Case__c != null "
+               "ORDER BY Migration_Test_Case__c")
     jobs = latest(q("SELECT CPQ_Quote__c, Name, Status__c, Stage__c, Error_Code__c, Error_Message__c, Reprice_Status__c, "
                     "Reprice_Error__c, RCA_Quote__c FROM Migration_Job__c "
-                    f"WHERE CPQ_Quote__r.SBQQ__Account__r.Name = '{ACCOUNT}' ORDER BY CreatedDate DESC"), "CPQ_Quote__c")
-    rca = {r["Id"]: r for r in q(f"SELECT Id, QuoteNumber, TotalPrice FROM Quote WHERE Account.Name = '{ACCOUNT}'")}
+                    f"WHERE {QUOTE_ACCOUNTS.format(p='CPQ_Quote__r.SBQQ__Account__r')} ORDER BY CreatedDate DESC"),
+                  "CPQ_Quote__c")
+    rca = {r["Id"]: r for r in q(f"SELECT Id, QuoteNumber, TotalPrice FROM Quote WHERE {QUOTE_ACCOUNTS.format(p='Account')}")}
     rows = []
     for c in quotes:
         if c.get("SBQQ__Ordered__c"):       # D-156: never listed or migrated as a quote (an older job may still exist)

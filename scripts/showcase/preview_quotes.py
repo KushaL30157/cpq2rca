@@ -27,7 +27,8 @@ SF = shutil.which("sf") or shutil.which("sf.cmd")
 
 def labelled_quotes() -> dict[str, str]:
     out = subprocess.run([SF, "data", "query", "--target-org", "cpq2rca", "--json", "--query",
-                          "SELECT Id, Migration_Test_Case__c FROM SBQQ__Quote__c WHERE SBQQ__Account__r.Name = 'MIGTEST Showcase' "
+                          "SELECT Id, Migration_Test_Case__c FROM SBQQ__Quote__c WHERE (SBQQ__Account__r.Name = 'MIGTEST Showcase' "
+                          "OR SBQQ__Account__r.Name LIKE 'MIGTEST Demo%') "
                           "AND Migration_Test_Case__c != null"], capture_output=True, text=True, encoding="utf-8")
     return {r["Id"]: r["Migration_Test_Case__c"] for r in json.loads(out.stdout)["result"]["records"]}
 

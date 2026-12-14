@@ -57,7 +57,9 @@ if (!redate.isEmpty() || !redateItems.isEmpty()) {
     n = toOrder.size();
 } else if ([SELECT COUNT() FROM AsyncApexJob WHERE ApexClass.Name = 'QueueableCalculatorService'
         AND Status IN ('Holding', 'Queued', 'Preparing', 'Processing')] == 0) {
-    List<SBQQ__Quote__c> stuck = [SELECT Id FROM SBQQ__Quote__c WHERE SBQQ__Account__c = :acc AND SBQQ__Uncalculated__c = true
+    // Phase 40: also the TQ-24..TQ-34 quotes of the 'MIGTEST Demo' accounts (seed_accounts.apex)
+    List<SBQQ__Quote__c> stuck = [SELECT Id FROM SBQQ__Quote__c WHERE (SBQQ__Account__c = :acc OR SBQQ__Account__r.Name LIKE 'MIGTEST Demo%')
+        AND SBQQ__Uncalculated__c = true
         AND SBQQ__Ordered__c = false AND SBQQ__LineItemCount__c > 0 ORDER BY SBQQ__BillingName__c NULLS LAST LIMIT 1];
     if (!stuck.isEmpty()) {
         step = 'recalc';
@@ -74,7 +76,8 @@ if (!unlabelled.isEmpty()) {
     SBQQ.TriggerControl.disable();
     try { update unlabelled; } finally { SBQQ.TriggerControl.enable(); }
 }
-Integer uncalculated = [SELECT COUNT() FROM SBQQ__Quote__c WHERE SBQQ__Account__c = :acc AND SBQQ__Uncalculated__c = true];
+Integer uncalculated = [SELECT COUNT() FROM SBQQ__Quote__c WHERE (SBQQ__Account__c = :acc OR SBQQ__Account__r.Name LIKE 'MIGTEST Demo%')
+    AND SBQQ__Uncalculated__c = true];
 System.debug(LoggingLevel.ERROR, 'SC ADVANCE step=' + step + ' n=' + n + ' uncalculated=' + uncalculated
     + ' contracts=' + [SELECT COUNT() FROM Contract WHERE AccountId = :acc AND Legacy_CPQ_Contract__c = null]
     + ' labelled=' + unlabelled.size());

@@ -2,7 +2,14 @@
 // Phase 16: after the migration the service reprices the batch; polling continues until the reprice is done.
 // Phase 17: "Reprice Selected" (a batch of Type Reprice) and the Migration / Reprice Status filters.
 // Phase 29: this component is the Quotes tab; the Contracts tab is c-contract-migration-panel (no shared state).
+// Phase 40 (D-161): quotes grouped in one collapsible section per account, with an Account lookup filter. UI only.
+// Phase 40 (D-162): an eye icon next to each checkbox opens the "View lines" pop-up (c-quote-lines-modal).
+// Phase 40 (D-163): four status tabs (Pending / Successful / Failed / All) replace the Migration and Reprice Status filters.
+// Phase 40 (D-164): a Quote Status filter (SBQQ__Status__c) beside the Account search; the Status column is removed.
 import { LightningElement, wire } from 'lwc';
+import { getObjectInfo, getPicklistValues } from 'lightning/uiObjectInfoApi';
+import QUOTE_OBJECT from '@salesforce/schema/SBQQ__Quote__c';
+import QUOTE_STATUS_FIELD from '@salesforce/schema/SBQQ__Quote__c.SBQQ__Status__c';
 import { ShowToastEvent } from 'lightning/platformShowToastEvent';
 import { refreshApex } from '@salesforce/apex';
 import getQuotes from '@salesforce/apex/MigrationConsoleController.getQuotes';
@@ -10,23 +17,37 @@ import startMigration from '@salesforce/apex/MigrationConsoleController.startMig
 import getBatchStatus from '@salesforce/apex/MigrationConsoleController.getBatchStatus';
 import retryFailed from '@salesforce/apex/MigrationConsoleController.retryFailed';
 import startReprice from '@salesforce/apex/MigrationConsoleController.startReprice';
-import getFilterOptions from '@salesforce/apex/MigrationConsoleController.getFilterOptions';
 import MappingReviewModal from 'c/mappingReviewModal';
+import QuoteLinesModal from 'c/quoteLinesModal';
 
 const POLL_MS = 5000;
 const TERMINAL = ['Dispatch Failed', 'Completed', 'Completed With Errors'];
 const REPRICE_TERMINAL = ['Completed', 'Completed With Errors', 'Skipped'];
 const REPRICE_WAIT_POLLS = 24;   // stop waiting for a reprice that never starts (e.g. an old service) after ~2 min
 
-// filter values come from Apex: All, None, then the Status__c / Reprice_Status__c picklist values
-const toOptions = (values) => (values || []).map((v) => ({ label: v, value: v }));
+// Phase 40 (D-163): every quote is in exactly one status tab besides All, from its job's two statuses
+const STATUS_TABS = [
+    { value: 'pending', label: 'Pending' },
+    { value: 'success', label: 'Successful' },
+    { value: 'failed', label: 'Failed' },
+    { value: 'all', label: 'All' }
+];
+function statusTabOf(q) {
+    if (q.migrationStatus === 'Failed' || q.repriceStatus === 'Failed') {
+        return 'failed';
+    }
+    if (q.migrationStatus === 'Succeeded' && q.repriceStatus === 'Succeeded') {
+        return 'success';
+    }
+    return 'pending';   // not migrated, migration running, or the reprice not (yet) succeeded
+}
 
 const QUOTE_COLUMNS = [
+    { type: 'button-icon', fixedWidth: 44, typeAttributes: { iconName: 'utility:preview', name: 'view_lines',
+        title: 'View lines', alternativeText: 'View lines', variant: 'bare' } },
     { label: 'Test Case', fieldName: 'testCase', initialWidth: 300 },
     { label: 'CPQ Quote', fieldName: 'url', type: 'url', typeAttributes: { label: { fieldName: 'name' }, target: '_blank' } },
     { label: 'Type', fieldName: 'type' },
-    { label: 'Account', fieldName: 'accountName' },
-    { label: 'Status', fieldName: 'status' },
     { label: 'Net Amount', fieldName: 'netAmount', type: 'currency' },
     { label: 'Lines', fieldName: 'lineCount', type: 'number' },
     { label: 'Migration Status', fieldName: 'migrationStatus' },
@@ -45,6 +66,24 @@ const JOB_COLUMNS = [
     { label: 'Reprice Status', fieldName: 'Reprice_Status__c' },
     { label: 'Reprice Error', fieldName: 'Reprice_Error__c', wrapText: true }
 ];
+
+// Phase 40: the Quotes tab groups the listed quotes by account (UI only; getQuotes is unchanged)
+const NO_ACCOUNT = '(No account)';
+const IN_PROGRESS = ['Queued', 'Extracting', 'Validating', 'Transforming', 'Loading'];
+const accountKey = (q) => q.accountName || NO_ACCOUNT;
+
+// header badges of one account section: how its migration is going, from the rows already loaded
+function statusBadges(rows) {
+    const count = (test) => rows.filter(test).length;
+    return [
+        { key: 'ok', label: 'Succeeded', css: 'slds-theme_success', n: count((q) => q.migrationStatus === 'Succeeded') },
+        { key: 'ko', label: 'Failed', css: 'slds-theme_error', n: count((q) => q.migrationStatus === 'Failed') },
+        { key: 'run', label: 'In progress', css: 'slds-theme_warning', n: count((q) => IN_PROGRESS.includes(q.migrationStatus)) },
+        { key: 'none', label: 'Not migrated', css: '', n: count((q) => !q.migrationStatus) },
+        { key: 'rp', label: 'Repriced', css: 'slds-badge_inverse', n: count((q) => q.repriceStatus === 'Succeeded') },
+        { key: 'rpko', label: 'Reprice failed', css: 'slds-theme_error', n: count((q) => q.repriceStatus === 'Failed') }
+    ].filter((b) => b.n > 0).map((b) => ({ ...b, text: b.label + ' ' + b.n, css: 'slds-m-left_xx-small ' + b.css }));
+}
 
 function seconds(from, to) {
     if (!from) {
@@ -68,12 +107,13 @@ export default class MigrationConsole extends LightningElement {
     jobColumns = JOB_COLUMNS;
     quotes = [];
     selectedIds = [];
-    selectedRowKeys = [];
-    migrationFilter = 'All';
-    repriceFilter = 'All';
+    selectedByAccount = {};    // account key -> selected quote Ids of that section (Phase 40)
+    collapsedKeys = {};        // account key -> true when its section is collapsed; all open on load
+    accountId = null;          // Account lookup: null = every account
+    quoteStatus = '';          // Phase 40 (D-164): CPQ quote status (SBQQ__Status__c); '' = all
+    quoteStatusOptions = [{ label: 'All', value: '' }];
+    statusTab = 'all';         // Phase 40 (D-163): Pending / Successful / Failed / All
     testCasesOnly = true;      // showcase catalog first (docs/TEST-CASES.md); switch off to see every quote
-    migrationFilterOptions = toOptions(['All']);
-    repriceFilterOptions = toOptions(['All']);
     batch;
     jobs = [];
     busy = false;
@@ -81,17 +121,22 @@ export default class MigrationConsole extends LightningElement {
     timer;
     pollsAfterMigration = 0;
 
-    @wire(getFilterOptions)
-    wiredFilterOptions({ data, error }) {
+    // Quote Status filter: the values of the SBQQ__Status__c picklist (default record type)
+    @wire(getObjectInfo, { objectApiName: QUOTE_OBJECT })
+    quoteInfo;
+
+    @wire(getPicklistValues, { recordTypeId: '$quoteInfo.data.defaultRecordTypeId', fieldApiName: QUOTE_STATUS_FIELD })
+    wiredQuoteStatuses({ data, error }) {
         if (data) {
-            this.migrationFilterOptions = toOptions(data.migration);
-            this.repriceFilterOptions = toOptions(data.reprice);
+            this.quoteStatusOptions = [{ label: 'All', value: '' }, ...data.values.map((v) => ({ label: v.label, value: v.value }))];
         } else if (error) {
             this.toastError(error);
         }
     }
 
-    @wire(getQuotes, { statusFilter: null, accountId: null, migrationFilter: '$migrationFilter', repriceFilter: '$repriceFilter',
+    // the quote status filters in Apex (statusFilter, blank = all); the status tabs filter here, so every tab can
+    // show its count, and getQuotes lists every migration and reprice status
+    @wire(getQuotes, { statusFilter: '$quoteStatus', accountId: '$accountId', migrationFilter: 'All', repriceFilter: 'All',
         testCasesOnly: '$testCasesOnly' })
     wiredGetQuotes(result) {
         this.wiredQuotes = result;
@@ -99,7 +144,8 @@ export default class MigrationConsole extends LightningElement {
             this.quotes = result.data.map((q) => ({
                 ...q,
                 url: '/' + q.id,
-                rcaUrl: q.rcaQuoteId ? '/' + q.rcaQuoteId : null
+                rcaUrl: q.rcaQuoteId ? '/' + q.rcaQuoteId : null,
+                statusTab: statusTabOf(q)
             }));
         } else if (result.error) {
             this.toastError(result.error);
@@ -122,8 +168,62 @@ export default class MigrationConsole extends LightningElement {
         return (this.isReprice ? 'Reprice batch ' : 'Batch ') + this.batch.Name;
     }
 
+    get statusTabs() {
+        return STATUS_TABS.map((t) => {
+            const selected = t.value === this.statusTab;
+            return {
+                ...t,
+                count: t.value === 'all' ? this.quotes.length : this.quotes.filter((q) => q.statusTab === t.value).length,
+                selected,
+                ariaSelected: selected ? 'true' : 'false',
+                tabIndex: selected ? '0' : '-1',
+                css: 'status-tab' + (selected ? ' status-tab_selected' : '')
+            };
+        });
+    }
+
+    get visibleQuotes() {
+        return this.statusTab === 'all' ? this.quotes : this.quotes.filter((q) => q.statusTab === this.statusTab);
+    }
+
+    // one collapsible section per account, ordered by account name; quotes keep the Apex order inside
+    get groups() {
+        const byAccount = new Map();
+        this.visibleQuotes.forEach((q) => {
+            const key = accountKey(q);
+            if (!byAccount.has(key)) {
+                byAccount.set(key, []);
+            }
+            byAccount.get(key).push(q);
+        });
+        return [...byAccount.keys()].sort((a, b) => a.localeCompare(b)).map((key) => {
+            const rows = byAccount.get(key);
+            const open = !this.collapsedKeys[key];
+            const selected = this.selectedByAccount[key] || [];
+            return {
+                key,
+                rows,
+                open,
+                ariaExpanded: open ? 'true' : 'false',
+                selected,
+                title: key + ' (' + rows.length + (rows.length === 1 ? ' quote)' : ' quotes)'),
+                selectedText: selected.length ? selected.length + ' selected' : '',
+                badges: statusBadges(rows),
+                sectionClass: 'slds-section' + (open ? ' slds-is-open' : ''),
+                icon: open ? 'utility:chevrondown' : 'utility:chevronright'
+            };
+        });
+    }
+
+    get hasGroups() {
+        return this.groups.length > 0;
+    }
+
     get quoteCount() {
-        return this.quotes.length + ' quotes shown, ' + this.selectedIds.length + ' selected';
+        const groups = this.groups;
+        const shown = groups.reduce((n, g) => n + g.rows.length, 0);
+        return shown + ' quotes in ' + groups.length + (groups.length === 1 ? ' account, ' : ' accounts, ')
+            + this.selectedIds.length + ' selected';
     }
 
     get progress() {
@@ -175,9 +275,41 @@ export default class MigrationConsole extends LightningElement {
         return this.busy;
     }
 
+    // each account section has its own table: replace that account's selection, keep the others
     handleRowSelection(event) {
-        this.selectedIds = event.detail.selectedRows.map((r) => r.id);
-        this.selectedRowKeys = this.selectedIds;
+        const key = event.target.dataset.key;
+        this.selectedByAccount = { ...this.selectedByAccount, [key]: event.detail.selectedRows.map((r) => r.id) };
+        this.selectedIds = Object.values(this.selectedByAccount).flat();
+    }
+
+    // Phase 40 (D-162): the eye icon opens the quote's lines; the selection is not touched
+    handleRowAction(event) {
+        const row = event.detail.row;
+        if (event.detail.action.name === 'view_lines') {
+            QuoteLinesModal.open({ size: 'large', label: 'Quote lines', description: 'CPQ quote lines',
+                quoteId: row.id, quoteName: row.name, testCase: row.testCase });
+        }
+    }
+
+    // Account lookup: searches every account; getQuotes then lists only that account's quotes (its accountId parameter)
+    handleAccountChange(event) {
+        this.accountId = event.detail.recordId || null;
+        this.clearSelection();
+    }
+
+    handleToggleSection(event) {
+        const key = event.currentTarget.dataset.key;
+        this.collapsedKeys = { ...this.collapsedKeys, [key]: !this.collapsedKeys[key] };
+    }
+
+    handleExpandAll() {
+        this.collapsedKeys = {};
+    }
+
+    handleCollapseAll() {
+        const all = {};
+        this.groups.forEach((g) => { all[g.key] = true; });
+        this.collapsedKeys = all;
     }
 
     handleTestCasesOnly(event) {
@@ -185,19 +317,40 @@ export default class MigrationConsole extends LightningElement {
         this.clearSelection();
     }
 
-    handleMigrationFilter(event) {
-        this.migrationFilter = event.detail.value;
+    handleQuoteStatus(event) {
+        this.quoteStatus = event.detail.value;
         this.clearSelection();
     }
 
-    handleRepriceFilter(event) {
-        this.repriceFilter = event.detail.value;
+    handleStatusTab(event) {
+        const tab = event.currentTarget.dataset.tab;
+        if (tab !== this.statusTab) {
+            this.statusTab = tab;
+            this.clearSelection();
+        }
+    }
+
+    // arrow keys move between the status tabs (tablist pattern)
+    handleStatusTabKey(event) {
+        const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+        if (!step) {
+            return;
+        }
+        event.preventDefault();
+        const i = STATUS_TABS.findIndex((t) => t.value === this.statusTab);
+        this.statusTab = STATUS_TABS[(i + step + STATUS_TABS.length) % STATUS_TABS.length].value;
         this.clearSelection();
+        Promise.resolve().then(() => {
+            const next = this.template.querySelector('button[data-tab="' + this.statusTab + '"]');
+            if (next) {
+                next.focus();
+            }
+        });
     }
 
     clearSelection() {
         this.selectedIds = [];
-        this.selectedRowKeys = [];
+        this.selectedByAccount = {};
     }
 
     async handleReprice() {

@@ -3,7 +3,9 @@
 A small, fixed set of CPQ quotes and contracts, each showing one migration scenario, including the ones that are
 **expected to fail**. Use it to demonstrate the console and to re-test after a change.
 
-- All the records are on account **MIGTEST Showcase**.
+- The records are on account **MIGTEST Showcase**, except TQ-24 to TQ-34, which are on four more accounts
+  (**MIGTEST Demo Alpha Retail**, **Beta Logistics**, **Gamma Health**, **Delta Energy**) to show the Quotes tab
+  grouped by account (Phase 40).
 - Each record carries its label in `Migration_Test_Case__c`.
 - The console's **Test cases only** toggle (on by default) shows only these records, sorted by label.
 - `TQ-nn` is a Quotes tab case and `TC-nn` is a Contracts tab case. Quote cases name their row in
@@ -142,7 +144,10 @@ contracts, they fail with `CONTRACT_NOT_MIGRATED`, which is exactly what TQ-11 s
    - The success rows show the RCA contract and *Amount Variance* 0. With `CONTRACT_REUSE_SOURCE=true` that is
      the CPQ contract itself (Phase 39). TC-09 and TC-10 fail with their codes.
 2. **Quotes tab** (with *Test cases only* on):
-   - Select every row and click **Migrate Selected**.
+   - The quotes are grouped in one collapsible section per account (Phase 40): "MIGTEST Showcase" and the four
+     "MIGTEST Demo" accounts of TQ-24 to TQ-34. Each header shows the counts by migration status; the Account
+     lookup keeps one account.
+   - Select every row of each section (its header checkbox) and click **Migrate Selected**.
    - The success rows migrate and are repriced. TQ-05 to TQ-07 become RCA amendment quotes of the contracts from
      step 1.
    - TQ-10, TQ-11, TQ-22 and TQ-23 fail with their codes.
@@ -189,6 +194,7 @@ CPQ billing names:
 - `MIGTEST SC O <case>`: ordered only.
 - `MIGTEST SC C <case>`: contracted.
 - `MIGTEST SC A <case>`: a Draft amendment quote.
+- `MIGTEST Demo`: TQ-24 to TQ-34 (`seed_accounts.apex`); found again by their opportunity, `<account> deal <n>`.
 
 ### Quotes tab
 
@@ -217,6 +223,23 @@ CPQ billing names:
 | TQ-21 | `P-CPQ-SUB` × 2 in a CPQ group (2027) with a 10 % additional discount | ✅ |
 | TQ-22 | `P-CPQ-SUB` × 5, 18 months | ❌ `QUOTE_DATA_NOT_RECONCILABLE` |
 | TQ-23 | ramp 2 → 3 + the TQ-18 bundle on one quote | ❌ `STRUCTURE_NOT_SUPPORTED` |
+
+**Several accounts (Phase 40).** Simple Draft quotes, 12 months from 2027-01-01, one account section each on the
+Quotes tab:
+
+| Case | Account (MIGTEST Demo …) | CPQ setup | Expected |
+|---|---|---|---|
+| TQ-24 | Alpha Retail | `P-CPQ-SUB` × 5 | ✅ |
+| TQ-25 | Alpha Retail | `P-CPQ-SUB` × 12 + `P-CPQ-ONE` × 1 | ✅ |
+| TQ-26 | Alpha Retail | `P-CPQ-ONE` × 3 | ✅ |
+| TQ-27 | Beta Logistics | `P-CPQ-SUB` × 20 | ✅ |
+| TQ-28 | Beta Logistics | `P-CPQ-SUB` × 8 + `P-CPQ-ONE` × 2 | ✅ |
+| TQ-29 | Gamma Health | `P-CPQ-SUB` × 3 | ✅ |
+| TQ-30 | Gamma Health | `P-CPQ-SUB` × 15 | ✅ |
+| TQ-31 | Gamma Health | `P-CPQ-ONE` × 1 | ✅ |
+| TQ-32 | Gamma Health | `P-CPQ-SUB` × 6 + `P-CPQ-ONE` × 4 | ✅ |
+| TQ-33 | Delta Energy | `P-CPQ-SUB` × 10 | ✅ |
+| TQ-34 | Delta Energy | `P-CPQ-SUB` × 25 + `P-CPQ-ONE` × 2 | ✅ |
 
 ### Contracts tab
 

@@ -51,6 +51,7 @@ def main() -> None:
     if not args.loop:
         print(run_apex("seed.apex", "SC SEED"), flush=True)
         print(run_apex("seed_quotes.apex", "SC SEED-Q"), flush=True)      # TQ-13..TQ-23 (D-150)
+        print(run_apex("seed_accounts.apex", "SC SEED-A"), flush=True)    # TQ-24..TQ-34 on four more accounts (Phase 40)
     idle = 0
     for round_no in range(1, args.max_rounds + 1):
         message = run_apex("advance.apex", "SC ADVANCE")

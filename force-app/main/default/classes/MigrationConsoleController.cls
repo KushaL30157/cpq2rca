@@ -36,6 +36,30 @@ public with sharing class MigrationConsoleController {
         @AuraEnabled public Id rcaQuoteId;
     }
 
+    /** Phase 40 (D-162): one CPQ quote line for the "View lines" pop-up of the Quotes tab. */
+    public class QuoteLineRow {
+        @AuraEnabled public Id id;
+        @AuraEnabled public Decimal lineNumber;
+        @AuraEnabled public String productCode;
+        @AuraEnabled public String productName;
+        @AuraEnabled public Decimal quantity;
+        @AuraEnabled public Decimal listPrice;
+        @AuraEnabled public Decimal discount;        // percent
+        @AuraEnabled public Decimal netUnitPrice;
+        @AuraEnabled public Decimal netTotal;
+        @AuraEnabled public Date startDate;
+        @AuraEnabled public Date endDate;
+        @AuraEnabled public String segmentKey;
+        @AuraEnabled public Decimal segmentIndex;
+        @AuraEnabled public String segmentLabel;
+        @AuraEnabled public String dimensionName;
+        @AuraEnabled public String groupName;
+        @AuraEnabled public Id requiredById;
+        @AuraEnabled public String chargeType;
+        @AuraEnabled public String billingFrequency;
+        @AuraEnabled public Boolean isRamp;          // the quote migration's ramp rule (validate.py)
+    }
+
     public class FilterOptions {
         @AuraEnabled public List<String> migration;
         @AuraEnabled public List<String> reprice;
@@ -280,6 +304,49 @@ public with sharing class MigrationConsoleController {
         }
         update jobs;
         delete quotes;
+    }
+
+    /**
+     * Phase 40 (D-162): the CPQ lines of one quote, for the "View lines" pop-up; read only, loaded on every open
+     * (not cacheable). A line is a ramp line when it has a segment key, a segment index or a price dimension: the same
+     * rule as the quote migration (migration-service validate.py). The pop-up groups the lines into years and bundles.
+     */
+    @AuraEnabled
+    public static List<QuoteLineRow> getQuoteLines(Id quoteId) {
+        if (quoteId == null || quoteId.getSObjectType() != SBQQ__Quote__c.SObjectType) { throw error('This is not a CPQ quote.'); }
+        List<QuoteLineRow> rows = new List<QuoteLineRow>();
+        for (SBQQ__QuoteLine__c l : [SELECT Id, SBQQ__Number__c, SBQQ__ProductCode__c, SBQQ__ProductName__c, SBQQ__Quantity__c,
+                                            SBQQ__ListPrice__c, SBQQ__Discount__c, SBQQ__NetPrice__c, SBQQ__NetTotal__c,
+                                            SBQQ__EffectiveStartDate__c, SBQQ__EffectiveEndDate__c, SBQQ__SegmentKey__c,
+                                            SBQQ__SegmentIndex__c, SBQQ__SegmentLabel__c, SBQQ__Dimension__c, SBQQ__Dimension__r.Name,
+                                            SBQQ__Group__r.Name, SBQQ__RequiredBy__c, SBQQ__ChargeType__c, SBQQ__BillingFrequency__c
+                                     FROM SBQQ__QuoteLine__c WHERE SBQQ__Quote__c = :quoteId
+                                     ORDER BY SBQQ__Number__c NULLS LAST, SBQQ__SegmentIndex__c NULLS FIRST, Id
+                                     LIMIT :MAX_QUOTES]) {
+            QuoteLineRow r = new QuoteLineRow();
+            r.id = l.Id;
+            r.lineNumber = l.SBQQ__Number__c;
+            r.productCode = l.SBQQ__ProductCode__c;
+            r.productName = l.SBQQ__ProductName__c;
+            r.quantity = l.SBQQ__Quantity__c;
+            r.listPrice = l.SBQQ__ListPrice__c;
+            r.discount = l.SBQQ__Discount__c;
+            r.netUnitPrice = l.SBQQ__NetPrice__c;
+            r.netTotal = l.SBQQ__NetTotal__c;
+            r.startDate = l.SBQQ__EffectiveStartDate__c;
+            r.endDate = l.SBQQ__EffectiveEndDate__c;
+            r.segmentKey = l.SBQQ__SegmentKey__c;
+            r.segmentIndex = l.SBQQ__SegmentIndex__c;
+            r.segmentLabel = l.SBQQ__SegmentLabel__c;
+            r.dimensionName = l.SBQQ__Dimension__r?.Name;
+            r.groupName = l.SBQQ__Group__r?.Name;
+            r.requiredById = l.SBQQ__RequiredBy__c;
+            r.chargeType = l.SBQQ__ChargeType__c;
+            r.billingFrequency = l.SBQQ__BillingFrequency__c;
+            r.isRamp = String.isNotBlank(l.SBQQ__SegmentKey__c) || l.SBQQ__SegmentIndex__c != null || l.SBQQ__Dimension__c != null;
+            rows.add(r);
+        }
+        return rows;
     }
 
     // ---------- helpers ----------
