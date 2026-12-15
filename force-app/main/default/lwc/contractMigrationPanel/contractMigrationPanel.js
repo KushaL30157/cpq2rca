@@ -29,7 +29,6 @@ const CONTRACT_COLUMNS = [
     { label: 'Migration Status', fieldName: 'migrationStatus' },
     { label: 'Stage', fieldName: 'stage' },
     { label: 'Reason', fieldName: 'errorCode' },
-    { label: 'Contract', fieldName: 'rcaUrl', type: 'url', typeAttributes: { label: { fieldName: 'rcaLabel' }, target: '_blank' } }
 ];
 
 const JOB_COLUMNS = [

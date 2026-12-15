@@ -52,7 +52,7 @@ const QUOTE_COLUMNS = [
     { label: 'Lines', fieldName: 'lineCount', type: 'number' },
     { label: 'Migration Status', fieldName: 'migrationStatus' },
     { label: 'Reprice Status', fieldName: 'repriceStatus' },
-    { label: 'RCA Quote', fieldName: 'rcaUrl', type: 'url', typeAttributes: { label: { fieldName: 'rcaQuoteId' }, target: '_blank' } }
+    { label: 'RCA Quote', fieldName: 'rcaUrl', type: 'url', typeAttributes: { label: { fieldName: 'rcaQuoteName' }, target: '_blank' } }
 ];
 
 const JOB_COLUMNS = [

@@ -34,6 +34,7 @@ public with sharing class MigrationConsoleController {
         @AuraEnabled public String migrationStatus;
         @AuraEnabled public String repriceStatus;
         @AuraEnabled public Id rcaQuoteId;
+        @AuraEnabled public String rcaQuoteName;   // the migrated RCA quote's Name, shown as the RCA Quote link
     }
 
     /** Phase 40 (D-162): one CPQ quote line for the "View lines" pop-up of the Quotes tab. */
@@ -131,6 +132,7 @@ public with sharing class MigrationConsoleController {
             r.migrationStatus = job?.Status__c;
             r.repriceStatus = job?.Reprice_Status__c;
             r.rcaQuoteId = job?.RCA_Quote__c;
+            r.rcaQuoteName = job?.RCA_Quote__r?.Name;
             rows.add(r);
         }
         return rows;
@@ -379,7 +381,7 @@ public with sharing class MigrationConsoleController {
         Set<String> keys = new Set<String>();
         for (SBQQ__Quote__c q : quotes) { keys.add(String.valueOf(q.Id)); }
         Map<String, Migration_Job__c> m = new Map<String, Migration_Job__c>();
-        for (Migration_Job__c j : [SELECT Idempotency_Key__c, Status__c, Reprice_Status__c, RCA_Quote__c FROM Migration_Job__c WHERE Idempotency_Key__c IN :keys]) {
+        for (Migration_Job__c j : [SELECT Idempotency_Key__c, Status__c, Reprice_Status__c, RCA_Quote__c, RCA_Quote__r.Name FROM Migration_Job__c WHERE Idempotency_Key__c IN :keys]) {
             m.put(j.Idempotency_Key__c, j);
         }
         return m;
