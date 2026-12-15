@@ -30,6 +30,7 @@
   - A8. Switching automation off by hand, and back on
   - A9. Changing what is switched off
   - A10. Production cutover checklist
+  - A11. The watchdog, and long migrations
 - **Part B: when something goes wrong**
   - B0. First: is automation off right now?
   - B1. A batch failed with `AUTOMATION_PREP_FAILED`
@@ -203,8 +204,9 @@ $py = ".venv\Scripts\python.exe"
 & $py -m app.automation.cli release --snapshot AS-nnnnn                    # drops your hold and restores
 ```
 
-- **`--lease-minutes`** is how long you keep the window. When the lease expires, the running service restores it
-  without you (recovery), and the watchdog alerts. Choose a lease longer than your work.
+- **`--lease-minutes`** is how long you keep the window. **It is not renewed while you work**: batches have a
+  heartbeat, a command-line window doesn't. When the lease expires, the running service restores it without you
+  (recovery), and the watchdog alerts. Choose a lease longer than your work (A11).
 - **`release`** is the normal way to finish. It closes only a window you hold.
 - `restore --snapshot AS-nnnnn` closes a window that is still held only with `--force`.
 
@@ -239,6 +241,90 @@ Both lists are custom metadata. Change them in **Setup → Custom Metadata Types
 - [ ] All batches are final, and no panel is shown.
 - [ ] Queries Q3 to Q5 show everything as it was (A7.3).
 - [ ] The switch is off again, unless the next run follows straight away.
+
+## A11. The watchdog, and long migrations
+
+### What the watchdog is for
+
+Recovery is what restores a window nobody holds any more, and it lives **inside the migration service**. If the
+service machine is off, or the service crashed and nobody started it again, nothing in the service is running to
+notice that automation is still off. It could stay off for the whole org indefinitely.
+
+The watchdog is the safety net for that case:
+- It is a scheduled Apex job **inside Salesforce**, running every 15 minutes. It does not depend on the service, the
+  machine or the tunnel.
+- It **only alerts. It never switches anything on or off.** Restoring triggers and rules needs a Metadata API deploy
+  of the backup zip, which Apex can't do reliably (D-165). So when the service is down, the watchdog's job is to get
+  a person to act.
+
+### What it checks, every 15 minutes
+
+| Situation | Why it alerts |
+|---|---|
+| A window is open (Deactivating, Active Window or Restoring) and its **lease has expired** | Nobody has renewed the window for `AUTOMATION_LEASE_MINUTES` (30). The service has probably stopped |
+| A snapshot is **Restore Failed** | Some automation may still be off, and a person has to fix the cause (B2) |
+| A snapshot is **Drifted** | Someone changed an automation during the window, and a person has to decide what to keep (B3) |
+
+It does **not** alert for a healthy open window. It does not look at how long a window has been open, only at whether
+its lease is still valid.
+
+### What it does when one is found
+
+- It sends the bell notification **"Org automation may still be switched off (AS-nnnnn, status)"** (type "Automation
+  Window Alert"):
+  - to every active user with `Migration_Admin`;
+  - and to the user who started the batch that opened the window.
+- The notification body says how to restore, and points to this guide. Clicking it opens the snapshot record.
+- It alerts **at most once an hour** for each snapshot. `Last Alert At` on the snapshot shows the last alert.
+- It repeats every hour until the snapshot is Restored. A System Administrator setting the Status by hand (B3, B5)
+  also stops it.
+
+### How it splits the work with recovery
+
+| | Recovery (in the service) | Watchdog (in Salesforce) |
+|---|---|---|
+| Runs when | The service is running: at start, then every `AUTOMATION_HEARTBEAT_S` (300 s) | Always, every 15 minutes, even when the service is dead |
+| Does | Restores the window itself, and closes the dead batches | Alerts people |
+| Covers | A crash followed by a restart, an expired lease, a forgotten command-line window | A service that stays down, Restore Failed, Drifted |
+
+### Long migrations: what the watchdog does in a 2-hour or 10-hour run
+
+**Nothing, as long as the service is alive.** The length of the migration doesn't matter:
+- While any batch holds the window, the service renews the lease every 5 minutes (the heartbeat).
+- Each renewal sets the expiry 30 minutes ahead. The lease is therefore always at least about 25 minutes in the
+  future, and the watchdog sees a valid lease.
+- **Seen in 41h:** a 33-quote batch ran for about 20 minutes, and the heartbeat renewed the lease throughout (last
+  beat 18:41, lease until 19:11). The watchdog ran during the window and stayed quiet.
+
+**When it does alert during a long run:**
+
+| Case | What happens | Go to |
+|---|---|---|
+| The service crashes | The renewals stop, and the watchdog alerts at its first run after the lease expires: about 25 to 45 minutes after the crash. When the service restarts, recovery restores the org and fails the stuck jobs | B4 |
+| The org is unreachable for more than 30 minutes (network, DNS, tunnel) while the batch is still alive | The renewals fail, so the watchdog alerts even though the batch may continue. When the connection returns, the next renewal fixes the lease. **Don't run `recover` by hand in that case** | B6 |
+
+**Three things to watch for long migrations:**
+1. **A window opened by hand from the command line is never renewed.** There is no heartbeat for it. Its lease is
+   fixed by `--lease-minutes`, which defaults to 30. If your work takes longer, the running service's recovery
+   restores automation under you, and the watchdog alerts. For long manual work, give a generous lease (for example
+   `--lease-minutes 240`) and finish with `release` (A8).
+2. **Automation is off for the whole org for the whole run.** A 2-hour migration means 2 hours in which every user's
+   quotes and orders skip the automations listed in A1. That is the real risk of a long run, and the watchdog doesn't
+   warn about it.
+   - Run large migrations out of hours.
+   - If you split a migration into several batches, start them together so they share one window. Batches started
+     one after another each open their own window, which costs about a minute of preparation each.
+3. **Nothing warns that a window has been open "too long".** A healthy run can keep the window open indefinitely.
+   Keep an eye on the console panel during long runs. An alert after a set number of hours, even with a valid lease,
+   is not built; it could be added as a second watchdog rule.
+
+### Looking after the watchdog
+
+- **Check that it is scheduled:** A4, step 3. There are 4 jobs, `Automation Watchdog :00`, `:15`, `:30` and `:45`.
+  The minute in each name is in the time zone of the user who scheduled them. In cpq2rca that is IST, so ":45" runs
+  at :15 UTC.
+- **If no alerts arrive:** see B12.
+- **Deploying Apex while it is scheduled:** unschedule it, deploy, then schedule it again (B12).
 
 ---
 
@@ -415,6 +501,8 @@ Click **Restore now**, and confirm both questions. You can also run `restore --s
 | Both copies are bad | Go to B14 |
 
 ## B12. No alerts arrive, or the watchdog isn't running
+
+What the watchdog alerts on, and what it doesn't, is in A11. A long, healthy migration never alerts.
 
 1. Check the schedule (A4 step 3). If it is missing, schedule it again: `AutomationWatchdog.scheduleEvery15Minutes();`.
 2. Check that the Migration Admins have `Migration_Admin` and are active users.
