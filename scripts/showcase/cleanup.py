@@ -4,7 +4,8 @@ r"""Showcase: delete old migration test data in cpq2rca (user decision 2026-12-0
     python scripts/showcase/cleanup.py --delete   # delete
     python scripts/showcase/cleanup.py --delete --showcase   # delete the showcase account's records instead (to re-seed it)
 
-Scope: accounts named 'MIGTEST%' except 'MIGTEST Showcase' (the catalog, docs/TEST-CASES.md), plus the migration's own
+Scope: accounts named 'MIGTEST%' except the showcase ('MIGTEST Showcase' and, since Phase 40, the 'MIGTEST Demo ...'
+accounts of TQ-24..TQ-34; the catalog, docs/TEST-CASES.md), plus the migration's own
 tracking records (all Migration_Job__c / Migration_Batch__c). Records of other accounts are never touched.
 Deletes in chunks with allOrNone = false: Salesforce refuses activated orders, contracts with activated orders and
 RCA contracts with assets; those stay and are counted as "kept" (the console's "Test cases only" filter hides them).
@@ -20,12 +21,18 @@ from pathlib import Path
 
 ORG = "cpq2rca"
 SF = shutil.which("sf") or shutil.which("sf.cmd")
-MIG = "Account.Name LIKE 'MIGTEST%' AND Account.Name != 'MIGTEST Showcase'"      # relationship filter (a sub-select on Quote.AccountId fails)
-if "--showcase" in sys.argv:                     # only the showcase account (its Account and Contact stay, seed.py re-uses them)
-    MIG = "Account.Name = 'MIGTEST Showcase'"
+# The showcase = 'MIGTEST Showcase' plus the 'MIGTEST Demo ...' accounts of TQ-24..TQ-34 (Phase 40, seed_accounts.apex)
+# {a} = the path to the account: "Account" on Order/Contract/Opportunity/Quote, "SBQQ__Account__r" on a CPQ quote
+SHOWCASE = "({a}.Name = 'MIGTEST Showcase' OR {a}.Name LIKE 'MIGTEST Demo%')"
+# relationship filter (a sub-select on Quote.AccountId fails)
+# (SOQL has no NOT (a OR b): spelled out)
+MIG = "Account.Name LIKE 'MIGTEST%' AND Account.Name != 'MIGTEST Showcase' AND (NOT Account.Name LIKE 'MIGTEST Demo%')"
+if "--showcase" in sys.argv:                     # only the showcase accounts (Accounts and Contact stay, seed.py re-uses them)
+    MIG = SHOWCASE.format(a="Account")
 QMIG = MIG.replace("Account.", "SBQQ__Account__r.")
 # --showcase: only the jobs of the showcase records, and batches left without jobs; otherwise every job and batch
-JOBS = (f"(CPQ_Quote__r.{QMIG} OR CPQ_Contract__r.{MIG})" if "--showcase" in sys.argv else "Id != null")
+JOBS = (f"({SHOWCASE.format(a='CPQ_Quote__r.SBQQ__Account__r')} OR {SHOWCASE.format(a='CPQ_Contract__r.Account')})"
+        if "--showcase" in sys.argv else "Id != null")
 BATCHES = ("Id NOT IN (SELECT Migration_Batch__c FROM Migration_Job__c)" if "--showcase" in sys.argv else "Id != null")
 # (label, sObject, filter, chunk, CPQ triggers off) - in dependency order
 CATEGORIES = [

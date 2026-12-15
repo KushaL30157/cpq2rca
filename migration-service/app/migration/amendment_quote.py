@@ -107,7 +107,9 @@ def discover(sf: SalesforceClient, quote: dict, lines: list[dict]) -> Lineage:
     master = text(quote.get("SBQQ__MasterContract__c"))
     if not master:
         return out
-    contracts = rest.query(sf, f"SELECT Id FROM Contract WHERE Legacy_CPQ_Contract__c IN {soql_in([master])}")
+    # the separate RCA contract made from the master (D-112), or the master itself when migrated in place (Phase 39, D-158)
+    contracts = rest.query(sf, f"SELECT Id FROM Contract WHERE Legacy_CPQ_Contract__c IN {soql_in([master])} "
+                               f"OR (Id IN {soql_in([master])} AND RCA_Managed__c = true)")
     if len(contracts) != 1:
         return out
     out.rca_contract = contracts[0]["Id"]

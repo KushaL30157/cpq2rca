@@ -209,6 +209,25 @@ private class ContractMigrationControllerTest {
     }
 
     @IsTest
+    static void startRejectsAContractMigratedInPlace() {
+        // Phase 39 (D-158): the RCA_Managed__c marker blocks a second run even without a job record
+        Contract c = [SELECT Id, ContractNumber FROM Contract WHERE SBQQ__Quote__c != null LIMIT 1];
+        SBQQ.TriggerControl.disable();
+        try {
+            update new Contract(Id = c.Id, RCA_Managed__c = true);
+        } finally {
+            SBQQ.TriggerControl.enable();
+        }
+        try {
+            ContractMigrationController.startContractMigration(new List<Id>{ c.Id });
+            Assert.fail('expected a rejection');
+        } catch (AuraHandledException e) {
+            Assert.isTrue(e.getMessage().contains('#' + c.ContractNumber + ': already migrated (in place)'), e.getMessage());
+        }
+        Assert.areEqual(0, [SELECT COUNT() FROM Migration_Batch__c]);
+    }
+
+    @IsTest
     static void failedJobIsRequeuedAndRetried() {
         accept();
         Id c = cpqContractIds()[0];

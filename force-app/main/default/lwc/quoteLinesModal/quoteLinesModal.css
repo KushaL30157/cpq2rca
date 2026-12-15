@@ -1,0 +1,77 @@
+/* Phase 40 (D-162): the "View lines" pop-up of the Quotes tab */
+.section + .section {
+    margin-top: 1.25rem;
+}
+
+.section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-bottom: 0.375rem;
+    margin-bottom: 0.75rem;
+}
+
+.ramp-head {
+    border-bottom: 2px solid #0176d3;
+}
+
+.regular-head {
+    border-bottom: 2px solid #747474;
+}
+
+.muted {
+    color: #5c5c5c;
+    font-weight: 400;
+    font-size: 0.8125rem;
+}
+
+.year {
+    border: 1px solid #c9c9c9;
+    border-radius: 0.25rem;
+    overflow: hidden;
+    margin-bottom: 0.875rem;
+}
+
+.year-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    background: #eef4ff;
+}
+
+.box {
+    border: 1px solid #c9c9c9;
+    border-radius: 0.25rem;
+    overflow-x: auto;
+}
+
+.num {
+    text-align: right;
+}
+
+.col-num {
+    width: 3rem;
+}
+
+.wrap {
+    white-space: normal;
+}
+
+.note {
+    color: #5c5c5c;
+    font-size: 0.75rem;
+}
+
+.row-head {
+    font-weight: 400;
+}
+
+.total-row th,
+.total-row td {
+    font-weight: 700;
+    background: #fafaf9;
+}

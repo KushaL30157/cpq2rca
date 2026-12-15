@@ -29,7 +29,6 @@ flowchart LR
 | Path | Content |
 |---|---|
 | `force-app/main/default/` | Salesforce metadata: fields, tracking objects, permission sets, External Client App, Named/External Credential, Apex, LWC, App Page |
-| `test-metadata/` | Test-only metadata (the scoped validation rule for Q5); never part of a `force-app` deploy |
 | `migration-service/` | Python 3.12 service: FastAPI gateway, Salesforce clients, migration pipeline ([README](migration-service/README.md)) |
 | `scripts/apex/` | Seed, verify, cleanup and end-to-end scripts (phase-prefixed) |
 | `scripts/phase3/`, `scripts/phase8/`, `scripts/jwt/` | Integration-user checks, service/tunnel start-stop, endpoint/credential setup, JWT key generation |
@@ -74,6 +73,7 @@ More use cases (retry, delete and re-migrate, product mapping, re-seeding, tests
 | [Phase 18 research](docs/phases/Phase-18-Complex-Quote-Research.md) | How CPQ and Revenue Cloud represent complex quotes, field mappings, and decisions for review before design |
 | [Phase 19 design](docs/phases/Phase-19-Quote-Migration-Design.md) | Opt-in Python quote migration, field inventory, test fixtures, and reprice reconciliation |
 | [Phase 20 design](docs/phases/Phase-20-Ramped-Bundle-Design.md) | Annual bundles with ramped children, parent price allocation, and native RCA group ramps |
+| [Phase 41 operations guide](docs/phases/Phase-41-Operations-Guide.md) | **Org automation control:** switching validation rules, triggers and flows off around migration batches and back on from a snapshot. Everyday steps and what to do in every failure. Design: [Phase 41](docs/phases/Phase-41-Automation-Control-Design.md); manual restore: [runbook](docs/phases/Phase-41-Restore-Runbook.md) |
 | [Quote structure coverage](docs/Quote-Structure-Coverage.md) | Which CPQ quote structures migrate, which are held by rule, and which are not yet covered; test quotes and next-phase candidates |
 | [docs/RCA_Python_Migration_Build_Prompt.md](docs/RCA_Python_Migration_Build_Prompt.md) | The original specification |
 

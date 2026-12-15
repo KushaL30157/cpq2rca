@@ -2,6 +2,8 @@
  * Phase 29b: selects the Contract view by record type.
  * CPQ_Contract = created by Salesforce CPQ (SBQQ__Quote__c set) and not a migration target;
  * RCA_Contract = everything else (RCA contracts, and RCA contracts created by the CPQ to RCA migration).
+ * Phase 39 (D-160): a CPQ contract migrated in place (RCA_Managed__c) moves to RCA_Contract: it now carries the RCA
+ * orders and assets, and the RCA page has no CPQ Amend or Renew actions.
  */
 public with sharing class ContractRecordType {
     public static final String CPQ = 'CPQ_Contract';
@@ -18,6 +20,6 @@ public with sharing class ContractRecordType {
     }
 
     public static Boolean isCpq(Contract c) {
-        return c.SBQQ__Quote__c != null && String.isBlank(c.Legacy_CPQ_Contract__c);
+        return c.SBQQ__Quote__c != null && String.isBlank(c.Legacy_CPQ_Contract__c) && c.RCA_Managed__c != true;
     }
 }

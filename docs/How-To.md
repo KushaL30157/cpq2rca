@@ -142,3 +142,10 @@ Copy a CPQ field, or write a fixed value, into an RCA field the migration doesn'
 4. Pick **Field copy** (CPQ field → RCA field) or **Constant** (RCA field + value), add a description, click **Validate**, then **Save**.
 5. The next migrations write the value. A mapping that becomes invalid is skipped, and a value the field can't hold is left out; neither fails the job (see the job's `Mapping_Snapshot__c`, `customMappingsSkipped`).
 6. To stop using one, click **Deactivate** (the record is kept) or **Delete** on its row. Records already migrated keep their values.
+
+## 15. Switch org automation off around migration batches (Phase 41)
+The guide for this, including every failure case, is **[Phase-41-Operations-Guide.md](phases/Phase-41-Operations-Guide.md)**.
+- **Off by default.** Set `AUTOMATION_CONTROL_ENABLED=true` in `migration-service\.env`, then restart the API (section 2) while no batch runs. Each batch then takes a snapshot, switches the in-scope automations off, migrates, and switches them back on.
+- **While a window is open**, the Migration Console shows a yellow panel. Those automations are off for **every user** of the org.
+- **A red panel, or the bell alert "Org automation may still be switched off"**: follow Part B of the guide. Migration Admins can click **Restore now**.
+- **The service is down and automation is off:** use the manual [restore runbook](phases/Phase-41-Restore-Runbook.md).

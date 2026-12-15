@@ -3,7 +3,9 @@
 A small, fixed set of CPQ quotes and contracts, each showing one migration scenario, including the ones that are
 **expected to fail**. Use it to demonstrate the console and to re-test after a change.
 
-- All the records are on account **MIGTEST Showcase**.
+- The records are on account **MIGTEST Showcase**, except TQ-24 to TQ-34, which are on four more accounts
+  (**MIGTEST Demo Alpha Retail**, **Beta Logistics**, **Gamma Health**, **Delta Energy**) to show the Quotes tab
+  grouped by account (Phase 40).
 - Each record carries its label in `Migration_Test_Case__c`.
 - The console's **Test cases only** toggle (on by default) shows only these records, sorted by label.
 - `TQ-nn` is a Quotes tab case and `TC-nn` is a Contracts tab case. Quote cases name their row in
@@ -111,6 +113,49 @@ The whole catalog was re-seeded and run with six test custom mappings active (de
   `ALREADY_ORDERED`. Its earlier RCA quote 00001817 is kept. Details in
   [Phase 37](phases/Phase-37-Ordered-Quotes-Not-Migrated.md).
 
+### Phase 39 run: contracts migrated in place (11 December 2026)
+
+The service ran with `CONTRACT_REUSE_SOURCE=true` (D-158): no new RCA contract; each CPQ contract carries its own RCA
+orders and assets. Details in [Phase 39](phases/Phase-39-Reuse-CPQ-Contract-Design.md).
+
+- First a single test on TC-04 (00000239): Succeeded, 2 RCA orders and 3 assets on the CPQ contract itself. A
+  before/after snapshot showed no change to its CPQ orders, CPQ quotes or opportunities (so `Order.OpportunityId` on
+  the RCA orders triggers nothing on the CPQ side).
+- Then a re-seed and the whole catalog: contracts batch a1MdN00000850R1UAI, quotes batch a1MdN000008555hUAA. Every
+  case ended as expected above, with the same totals and *Amount Variance* 0.
+- The "RCA contract" of every success is the CPQ contract itself (for example TC-01: 00000251 -> 00000251). Each one
+  is marked RCA Managed and shows the RCA page; no separate RCA contract was created.
+- Every RCA order has its CPQ order, its CPQ quote and its opportunity (D-159).
+- TQ-05/06/07 became RCA amendment quotes of the CPQ contracts themselves (00000260/261/262).
+- TQ-11's base contract (00000263) was migrated afterwards from the console (batch a1MdN00000855VVUAY), after TQ-11
+  had failed with `CONTRACT_NOT_MIGRATED` as expected.
+- Cleanup with `--showcase` deletes a contract migrated in place together with its activated RCA orders (they go to
+  the Recycle Bin); the assets stay, as before.
+
+### Phase 41 run: org automation switched off around every batch (15 December 2026)
+
+The service ran with `AUTOMATION_CONTROL_ENABLED=true` (D-167, D-177). Each batch switched off the 5 in-scope
+automations for its run, and switched them back on from the snapshot afterwards:
+- `Price_Override_Not_Negative`;
+- the triggers `RLM_QuoteItemTrigger` and `RLM_QuoteLineItemRampTrigger`;
+- the flows `RLM_Order_to_Billing_Schedule_Flow` and `RLM_Update_Quote_Billing_Info_From_Opportunity_Account`.
+
+Details are in [Phase 41 §21](phases/Phase-41-Automation-Control-Design.md).
+
+- **Batches:** contracts MB-00080 (TC-09 and TC-10 only) and quotes MB-00081 (all 33). They shared one automation
+  window, AS-00011, which was restored after the reprice.
+- **Results:** every case ended as expected above, with the same totals and *Amount Variance* 0, and every reprice
+  succeeded. TQ-05/06/07 (with `RLM_QuoteItemTrigger` off) and TQ-14 to TQ-17 (with the ramp trigger off) are
+  unchanged. TQ-11 succeeds, because its base contract was migrated in Phase 39 (above).
+- **Contracts:** TC-01 to TC-08 and the TQ base contracts were not re-run. They are migrated in place and can't be
+  selected again; re-run them after a re-seed.
+- **Kill test:** the service was restarted during MB-00082 (TQ-01 to TQ-04). Automation was restored at once, but the
+  4 jobs stayed at Extracting. They were closed by hand as `SERVICE_RESTARTED`. Their old RCA quotes had already
+  been deleted when that batch started (D-108), so TQ-01 to TQ-04 were migrated again in MB-00083: all Succeeded,
+  with variance 0.
+- **Pricing regression:** `scripts/phase33/regression.py` on 27 quotes and 1 order found 0 differences between
+  automation on and off.
+
 ## How to demonstrate
 
 **Order matters.** Migrate the contracts before the quotes. If you migrate TQ-05 to TQ-07 before their base
@@ -120,9 +165,13 @@ contracts, they fail with `CONTRACT_NOT_MIGRATED`, which is exactly what TQ-11 s
    - Select every `TC-..` row and the three `TQ-05/06/07 base contract` rows. Do **not** select
      `TQ-11 base contract`.
    - Click **Migrate Selected**.
-   - The success rows show the RCA contract and *Amount Variance* 0. TC-09 and TC-10 fail with their codes.
+   - The success rows show the RCA contract and *Amount Variance* 0. With `CONTRACT_REUSE_SOURCE=true` that is
+     the CPQ contract itself (Phase 39). TC-09 and TC-10 fail with their codes.
 2. **Quotes tab** (with *Test cases only* on):
-   - Select every row and click **Migrate Selected**.
+   - The quotes are grouped in one collapsible section per account (Phase 40): "MIGTEST Showcase" and the four
+     "MIGTEST Demo" accounts of TQ-24 to TQ-34. Each header shows the counts by migration status; the Account
+     lookup keeps one account.
+   - Select every row of each section (its header checkbox) and click **Migrate Selected**.
    - The success rows migrate and are repriced. TQ-05 to TQ-07 become RCA amendment quotes of the contracts from
      step 1.
    - TQ-10, TQ-11, TQ-22 and TQ-23 fail with their codes.
@@ -169,6 +218,7 @@ CPQ billing names:
 - `MIGTEST SC O <case>`: ordered only.
 - `MIGTEST SC C <case>`: contracted.
 - `MIGTEST SC A <case>`: a Draft amendment quote.
+- `MIGTEST Demo`: TQ-24 to TQ-34 (`seed_accounts.apex`); found again by their opportunity, `<account> deal <n>`.
 
 ### Quotes tab
 
@@ -197,6 +247,23 @@ CPQ billing names:
 | TQ-21 | `P-CPQ-SUB` × 2 in a CPQ group (2027) with a 10 % additional discount | ✅ |
 | TQ-22 | `P-CPQ-SUB` × 5, 18 months | ❌ `QUOTE_DATA_NOT_RECONCILABLE` |
 | TQ-23 | ramp 2 → 3 + the TQ-18 bundle on one quote | ❌ `STRUCTURE_NOT_SUPPORTED` |
+
+**Several accounts (Phase 40).** Simple Draft quotes, 12 months from 2027-01-01, one account section each on the
+Quotes tab:
+
+| Case | Account (MIGTEST Demo …) | CPQ setup | Expected |
+|---|---|---|---|
+| TQ-24 | Alpha Retail | `P-CPQ-SUB` × 5 | ✅ |
+| TQ-25 | Alpha Retail | `P-CPQ-SUB` × 12 + `P-CPQ-ONE` × 1 | ✅ |
+| TQ-26 | Alpha Retail | `P-CPQ-ONE` × 3 | ✅ |
+| TQ-27 | Beta Logistics | `P-CPQ-SUB` × 20 | ✅ |
+| TQ-28 | Beta Logistics | `P-CPQ-SUB` × 8 + `P-CPQ-ONE` × 2 | ✅ |
+| TQ-29 | Gamma Health | `P-CPQ-SUB` × 3 | ✅ |
+| TQ-30 | Gamma Health | `P-CPQ-SUB` × 15 | ✅ |
+| TQ-31 | Gamma Health | `P-CPQ-ONE` × 1 | ✅ |
+| TQ-32 | Gamma Health | `P-CPQ-SUB` × 6 + `P-CPQ-ONE` × 4 | ✅ |
+| TQ-33 | Delta Energy | `P-CPQ-SUB` × 10 | ✅ |
+| TQ-34 | Delta Energy | `P-CPQ-SUB` × 25 + `P-CPQ-ONE` × 2 | ✅ |
 
 ### Contracts tab
 

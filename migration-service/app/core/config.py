@@ -50,6 +50,10 @@ class Settings(BaseSettings):
     # procedure V2 then sets the line total to it, and each line must equal CPQ to the cent. Needs the rca-pricing/
     # metadata deployed. Off = the Phase 30 behaviour (RCA day-based amounts within the tolerance above).
     contract_pin_cpq_total: bool = False
+    # Phase 39 (D-158): migrate a CPQ contract IN PLACE. The RCA orders, assets and amendment quotes attach to the CPQ
+    # contract itself, which is then marked RCA_Managed__c and moves to the RCA record type. Off = a new RCA contract per
+    # CPQ contract (D-112). New runs only: a retry continues in the mode its first attempt used (load.contract_target).
+    contract_reuse_source: bool = False
 
     # Phase 34: CPQ Draft amendment quotes (SBQQ__Type__c = 'Amendment', not ordered) -> native RCA amendment quotes of the
     # migrated contract, every line pinned to the CPQ net total (app/migration/amendment_quote.py). Needs the Phase 33
@@ -61,6 +65,21 @@ class Settings(BaseSettings):
     # Off = the Review Mapping screen shows the built-in mapping only and the candidate / validate / add / deactivate /
     # delete / reload endpoints answer 403.
     custom_mappings_enabled: bool = False
+
+    # Phase 41 (D-170): local copy of each automation snapshot's backup (original.zip, restore plan, snapshot, report).
+    # The second copy is a Salesforce File on the snapshot record. The write-ahead journal is data_dir/automation.db.
+    automation_backup_dir: Path = SERVICE_ROOT / "data" / "automation"
+    # Phase 41f (D-167): switch org automation off around every migration and contract batch, and restore it after.
+    # Off = batches run exactly as before. The first batch opens the window, overlapping ones join, the last restores.
+    automation_control_enabled: bool = False
+    automation_lease_minutes: int = 30            # Lease_Expires_At__c = now + this, renewed by the heartbeat
+    automation_heartbeat_s: float = 300
+    # Phase 41e: test level of a restore deploy (and of RESTORE_CHECK) that contains a trigger. Rules alone always deploy
+    # with NoTestRun. Production must run tests for Apex: RunLocalTests, or RunSpecifiedTests with the list below (15.4).
+    automation_apex_test_level: str = "NoTestRun"
+    automation_apex_tests: list[str] = Field(default_factory=list)
+    automation_restore_attempts: int = 3          # a failed restore deploy or flow activation is retried
+    automation_retry_backoff_s: float = 30        # wait attempt x this between attempts
 
     # Reprice after each batch (Phase 15): Place Sales Transaction, Force pricing, configuration skipped (D-77/D-78)
     reprice_enabled: bool = True

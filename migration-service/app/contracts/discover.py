@@ -14,8 +14,9 @@ from app.sf import rest
 from app.sf.auth import SalesforceClient
 
 CONTRACT_FIELDS = ("Id, ContractNumber, AccountId, StartDate, EndDate, ContractTerm, Status, SBQQ__Quote__c, "
-                   "SBQQ__Quote__r.SBQQ__Type__c, Legacy_CPQ_Contract__c, Migrated_To_RCA_Contract__c")
-QUOTE_FIELDS = "Id, Name, SBQQ__Type__c, SBQQ__Ordered__c, SBQQ__MasterContract__c, SBQQ__PrimaryContact__c"
+                   "SBQQ__Quote__r.SBQQ__Type__c, Legacy_CPQ_Contract__c, Migrated_To_RCA_Contract__c, RCA_Managed__c")
+QUOTE_FIELDS = ("Id, Name, SBQQ__Type__c, SBQQ__Ordered__c, SBQQ__MasterContract__c, SBQQ__PrimaryContact__c, "
+                "SBQQ__Opportunity2__c")   # Phase 39: the RCA order's OpportunityId (D-159)
 ORDER_FIELDS = ("Id, OrderNumber, Status, Type, EffectiveDate, Pricebook2Id, CurrencyIsoCode, SBQQ__Contracted__c, SBQQ__Quote__c, "
                 "BillingStreet, BillingCity, BillingState, BillingPostalCode, BillingCountry, ShippingStreet, ShippingCity, "
                 "ShippingState, ShippingPostalCode, ShippingCountry, BillToContactId, ShipToContactId")

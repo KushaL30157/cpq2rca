@@ -230,7 +230,8 @@ public with sharing class ContractMigrationController {
         for (Id i : contractIds) { keys.add(String.valueOf(i)); }
         if (keys.size() > MAX_SELECTED) { throw error('You can migrate at most ' + MAX_SELECTED + ' contracts at a time.'); }
 
-        Map<Id, Contract> contracts = new Map<Id, Contract>([SELECT Id, ContractNumber, SBQQ__Quote__c, Legacy_CPQ_Contract__c
+        Map<Id, Contract> contracts = new Map<Id, Contract>([SELECT Id, ContractNumber, SBQQ__Quote__c, Legacy_CPQ_Contract__c,
+                                                                    RCA_Managed__c
                                                             FROM Contract WHERE Id IN :contractIds]);
         Map<String, Migration_Job__c> existing = new Map<String, Migration_Job__c>();
         for (Migration_Job__c j : [SELECT Id, Idempotency_Key__c, Status__c, Attempt__c, Source_Type__c
@@ -244,6 +245,8 @@ public with sharing class ContractMigrationController {
             String name = c == null ? key : '#' + c.ContractNumber;
             if (c == null) { rejected.add(name + ': not found'); }
             else if (c.SBQQ__Quote__c == null || c.Legacy_CPQ_Contract__c != null) { rejected.add(name + ': not a CPQ contract'); }
+            // Phase 39 (D-158): migrated in place; the marker holds even if its job record is gone
+            else if (c.RCA_Managed__c) { rejected.add(name + ': already migrated (in place)'); }
             else if (j != null && RUNNING.contains(j.Status__c)) { rejected.add(name + ': migration in progress'); }
             else if (j != null && j.Status__c == 'Succeeded') { rejected.add(name + ': already migrated'); }
         }

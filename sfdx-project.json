@@ -3,10 +3,6 @@
     {
       "path": "force-app",
       "default": true
-    },
-    {
-      "path": "test-metadata",
-      "default": false
     }
   ],
   "name": "cpq2rca",

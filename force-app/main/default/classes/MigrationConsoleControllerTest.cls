@@ -275,6 +275,110 @@ private class MigrationConsoleControllerTest {
         }
     }
 
+    // Phase 40 (D-162): a quote shaped like TQ-16 + TQ-20 + TQ-17: two ramp series (Year 1, Year 2), an MDQ option in a
+    // bundle, a one-time fee, a nested bundle option and a CPQ group.
+    @IsTest
+    static void getQuoteLinesReturnsRampAndRegularLines() {
+        Id q = draftQuoteIds()[0];
+        Product2 sub = new Product2(Name = 'CTRLTEST SUB', ProductCode = 'CTRLTEST-SUB', IsActive = true);
+        Product2 one = new Product2(Name = 'CTRLTEST ONE', ProductCode = 'CTRLTEST-ONE', IsActive = true);
+        Product2 mdq = new Product2(Name = 'CTRLTEST MDQ', ProductCode = 'CTRLTEST-MDQ', IsActive = true);
+        insert new List<Product2>{ sub, one, mdq };
+        SBQQ__Dimension__c dim = new SBQQ__Dimension__c(Name = 'CTRLTEST Annual', SBQQ__Product__c = mdq.Id, SBQQ__Type__c = 'Year');
+        SBQQ__QuoteLineGroup__c grp = new SBQQ__QuoteLineGroup__c(Name = 'Year 2027', SBQQ__Quote__c = q, SBQQ__Number__c = 1);
+        Date y1 = Date.newInstance(2027, 1, 1), y2 = Date.newInstance(2028, 1, 1);
+        SBQQ.TriggerControl.disable();
+        try {
+            insert dim;
+            insert grp;
+            SBQQ__QuoteLine__c parent = line(q, 3, one, 1, 500, 'One-Time');
+            insert parent;
+            List<SBQQ__QuoteLine__c> lines = new List<SBQQ__QuoteLine__c>{
+                ramp(line(q, 1, sub, 3, 100, 'Recurring'), 'S0', 2, y2),
+                ramp(line(q, 1, sub, 2, 100, 'Recurring'), 'S0', 1, y1),
+                ramp(line(q, 2, sub, 1, 100, 'Recurring'), 'S1', 1, y1),
+                ramp(line(q, 2, sub, 4, 100, 'Recurring'), 'S1', 2, y2),
+                line(q, 5, one, 1, 50, 'One-Time'),
+                line(q, 6, sub, 2, 100, 'Recurring')
+            };
+            SBQQ__QuoteLine__c mdqLine = line(q, 4, mdq, 2, 100, 'Recurring');
+            mdqLine.SBQQ__Dimension__c = dim.Id;
+            mdqLine.SBQQ__SegmentIndex__c = 1;
+            mdqLine.SBQQ__RequiredBy__c = parent.Id;
+            lines.add(mdqLine);
+            lines[4].SBQQ__RequiredBy__c = parent.Id;
+            lines[4].SBQQ__Discount__c = 10;
+            lines[5].SBQQ__Group__c = grp.Id;
+            insert lines;
+        } finally {
+            SBQQ.TriggerControl.enable();
+        }
+
+        List<MigrationConsoleController.QuoteLineRow> rows = MigrationConsoleController.getQuoteLines(q);
+        Assert.areEqual(8, rows.size());
+        List<String> order = new List<String>();
+        for (MigrationConsoleController.QuoteLineRow r : rows) {
+            order.add(r.lineNumber.intValue() + '/' + (r.segmentIndex == null ? '-' : String.valueOf(r.segmentIndex.intValue())));
+        }
+        Assert.areEqual('1/1,1/2,2/1,2/2,3/-,4/1,5/-,6/-', String.join(order, ','), 'by line number, then year');
+
+        MigrationConsoleController.QuoteLineRow first = rows[0];
+        Assert.isTrue(first.isRamp);
+        Assert.areEqual('S0', first.segmentKey);
+        Assert.areEqual('Year 1', first.segmentLabel);
+        Assert.areEqual('CTRLTEST-SUB', first.productCode);
+        Assert.areEqual(2, first.quantity);
+        Assert.areEqual(100, first.listPrice);
+        Assert.areEqual(100, first.netUnitPrice);
+        Assert.areEqual('Recurring', first.chargeType);
+        Assert.areEqual('Annual', first.billingFrequency);
+
+        MigrationConsoleController.QuoteLineRow parentRow = rows[4], mdqRow = rows[5], option = rows[6], grouped = rows[7];
+        Assert.isFalse(parentRow.isRamp, 'a fee is a regular line');
+        Assert.isNull(parentRow.requiredById);
+        Assert.isTrue(mdqRow.isRamp, 'an MDQ line is a ramp line');
+        Assert.areEqual('CTRLTEST Annual', mdqRow.dimensionName);
+        Assert.areEqual(parentRow.id, mdqRow.requiredById, 'a ramped bundle option keeps its parent');
+        Assert.isFalse(option.isRamp);
+        Assert.areEqual(parentRow.id, option.requiredById);
+        Assert.areEqual(10, option.discount);
+        Assert.isFalse(grouped.isRamp, 'a CPQ group alone does not make a ramp');
+        Assert.areEqual('Year 2027', grouped.groupName);
+    }
+
+    static SBQQ__QuoteLine__c line(Id quoteId, Integer num, Product2 p, Decimal qty, Decimal price, String chargeType) {
+        SBQQ__QuoteLine__c l = new SBQQ__QuoteLine__c(SBQQ__Quote__c = quoteId, SBQQ__Number__c = num, SBQQ__Product__c = p.Id,
+            SBQQ__Quantity__c = qty, SBQQ__ListPrice__c = price, SBQQ__NetPrice__c = price, SBQQ__ChargeType__c = chargeType);
+        if (chargeType == 'Recurring') {
+            l.SBQQ__BillingFrequency__c = 'Annual';
+            l.SBQQ__BillingType__c = 'Advance';      // the org's validation rule for recurring lines
+        }
+        return l;
+    }
+
+    static SBQQ__QuoteLine__c ramp(SBQQ__QuoteLine__c l, String key, Integer index, Date start) {
+        l.SBQQ__SegmentKey__c = key;
+        l.SBQQ__SegmentIndex__c = index;
+        l.SBQQ__SegmentLabel__c = 'Year ' + index;
+        l.SBQQ__StartDate__c = start;
+        l.SBQQ__EndDate__c = start.addYears(1).addDays(-1);
+        return l;
+    }
+
+    @IsTest
+    static void getQuoteLinesHandlesNoLinesAndOtherRecords() {
+        Assert.areEqual(0, MigrationConsoleController.getQuoteLines(draftQuoteIds()[0]).size(), 'a quote without lines');
+        Id accId = [SELECT Id FROM Account WHERE Name = 'CTRLTEST Account'].Id;
+        for (Id bad : new List<Id>{ null, accId }) {
+            try {
+                MigrationConsoleController.getQuoteLines(bad);
+                Assert.fail('must be refused: ' + bad);
+            } catch (AuraHandledException e) {
+                Assert.areEqual('This is not a CPQ quote.', messageOf(e));
+            }
+        }
+    }
+
     @IsTest
     static void deleteMigratedQuoteResetsJob() {
         Id q = draftQuoteIds()[0];

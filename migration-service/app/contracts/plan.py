@@ -139,10 +139,19 @@ def build_plan(d: Discovery, cat: Catalog, job_id: str | None = None,
     order = {"AccountId": c["AccountId"], "Name": f"Migrated from CPQ order #{o['OrderNumber']}", "EffectiveDate": o["EffectiveDate"],
              "Status": "Draft", "Pricebook2Id": o["Pricebook2Id"], "Legacy_CPQ_Order__c": o["Id"],
              "BillToContactId": bill_to,
-             **{k: o.get(k) for k in ADDRESS_FIELDS if o.get(k)}}
+             **{k: o.get(k) for k in ADDRESS_FIELDS if o.get(k)}, **cpq_links(d, o)}
     if job_id:
         order["Migration_Job__c"] = job_id
     return ContractPlan(contract, order, lines, relationships), []
+
+
+def cpq_links(d: Discovery, o: dict) -> dict:
+    """Phase 39 (D-159): the RCA order points back to the CPQ order and CPQ quote it was migrated from, and to the sales
+    deal (the CPQ quote's opportunity). Empty values are left out."""
+    quote = next((q for q in d.quotes if q["Id"] == o.get("SBQQ__Quote__c")), {})
+    links = {"Migrated_From_CPQ_Order__c": o["Id"], "Migrated_From_CPQ_Quote__c": o.get("SBQQ__Quote__c"),
+             "OpportunityId": quote.get("SBQQ__Opportunity2__c")}
+    return {k: v for k, v in links.items() if v}
 
 
 def _rdi(*parts: str) -> str:
@@ -359,7 +368,7 @@ def build_amendment_plans(d: Discovery, events: list[AmendmentEvent], cat: Catal
         o = event.order
         order = {"AccountId": d.contract["AccountId"], "Name": f"Migrated from CPQ amendment order #{o['OrderNumber']}",
                  "EffectiveDate": o["EffectiveDate"], "Status": "Draft", "Pricebook2Id": o["Pricebook2Id"],
-                 "Legacy_CPQ_Order__c": o["Id"], **party}
+                 "Legacy_CPQ_Order__c": o["Id"], **party, **cpq_links(d, o)}
         if job_id:
             order["Migration_Job__c"] = job_id
         plans.append(AmendmentPlan(o, order, list(parents_added.values()) + lines, rels))

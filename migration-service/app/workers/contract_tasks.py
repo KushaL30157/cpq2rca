@@ -9,6 +9,7 @@ import logging
 from decimal import Decimal
 
 from app.api.schemas import ContractMigrationRequest
+from app.automation import batch as automation
 from app.contracts import codes
 from app.contracts.discover import discover
 from app.contracts.lineage import build_events
@@ -28,6 +29,10 @@ log = logging.getLogger("migration.contracts")
 def run_contract_batch(request: ContractMigrationRequest, request_id: str) -> None:
     sf = SalesforceClient()
     log.info("contract batch %s request %s: %d job(s)", request.batchId, request_id, len(request.jobs))
+    # Phase 41f: org automation off around the batch when AUTOMATION_CONTROL_ENABLED (off: exactly as before)
+    window = automation.prepare(sf, request.batchId, lambda: [j.jobId for j in request.jobs])
+    if window == automation.FAILED:
+        return
     try:
         # Phase 36 (D-154): custom mappings, once per batch from the in-memory copy; they never fail a job
         mappings = for_run(CapabilityCache(sf), "contract")
@@ -37,7 +42,10 @@ def run_contract_batch(request: ContractMigrationRequest, request_id: str) -> No
         for job in request.jobs:
             migrate_contract(sf, job.jobId, job.cpqContractId, request_id, mappings)
     finally:
-        status.finish_batch(sf, request.batchId)
+        if window == automation.JOINED:
+            log.info("contract batch %s status -> %s", request.batchId, automation.finish(sf, request.batchId))
+        else:
+            status.finish_batch(sf, request.batchId)
 
 
 def migrate_contract(sf: SalesforceClient, job_id: str, contract_id: str, request_id: str,
@@ -75,7 +83,10 @@ def migrate_contract(sf: SalesforceClient, job_id: str, contract_id: str, reques
             if custom.get("skipped"):
                 snapshot["customMappingsSkipped"] = custom["skipped"]
         stage("Contract", Mapping_Snapshot__c=json.dumps(snapshot, default=str))
-        result = load(sf, plan, stage=lambda name: stage(name), mark_source=False)
+        result = load(sf, plan, stage=lambda name: stage(name), mark_source=False,
+                      reuse=get_settings().contract_reuse_source)
+        # Phase 39 (D-158): in place, the plan's Contract record (and any Contract custom mapping) isn't written
+        snapshot["contractMode"] = "reuse" if result.reused else "new"
         assets = dict(result.assets)
         variances = []
         for k, ap in enumerate(amendment_plans, start=1):

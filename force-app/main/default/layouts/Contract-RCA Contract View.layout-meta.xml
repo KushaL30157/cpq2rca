@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Layout xmlns="http://soap.sforce.com/2006/04/metadata">
-    <customButtons>SBQQ__Amend</customButtons>
     <excludeButtons>Submit</excludeButtons>
     <excludeButtons>headlessPricingAction</excludeButtons>
     <layoutSections>
@@ -192,7 +191,12 @@
                 <field>Legacy_CPQ_Contract__c</field>
             </layoutItems>
         </layoutColumns>
-        <layoutColumns/>
+        <layoutColumns>
+            <layoutItems>
+                <behavior>Readonly</behavior>
+                <field>RCA_Managed__c</field>
+            </layoutItems>
+        </layoutColumns>
         <style>TwoColumnsTopToBottom</style>
     </layoutSections>
     <quickActionList>

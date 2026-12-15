@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 import httpx
 
 from app.api.schemas import MigrationRequest
+from app.automation import batch as automation
 from app.core.config import get_settings
 from app.mappings.apply import MappingSet, for_run
 from app.migration import amendment_quote, codes, reconcile, reprice, status
@@ -32,6 +33,19 @@ def run_batch(request: MigrationRequest, request_id: str) -> None:
     chunks = [jobs[i:i + size] for i in range(0, len(jobs), size)]
     log.info("batch %s request %s: %d jobs in %d chunk(s)", request.batchId, request_id, len(jobs), len(chunks))
     bulk = BulkClient()
+    # Phase 41f: with AUTOMATION_CONTROL_ENABLED, org automation is switched off around the whole batch, reprice
+    # included, and restored after it (the last overlapping batch restores). Off: exactly as before.
+    window = automation.prepare(bulk.sf, request.batchId, lambda: [j.jobId for j in jobs])
+    if window == automation.FAILED:
+        return
+    try:
+        _run_batch(request, request_id, s, chunks, bulk, hold=window == automation.JOINED)
+    finally:
+        if window == automation.JOINED:
+            log.info("batch %s status -> %s", request.batchId, automation.finish(bulk.sf, request.batchId))
+
+
+def _run_batch(request: MigrationRequest, request_id: str, s, chunks, bulk: BulkClient, hold: bool) -> None:
     capabilities = CapabilityCache(bulk.sf)
     # Phase 36 (D-154): custom mappings, from the service's in-memory copy, re-validated once for the whole batch.
     # An invalid one is skipped (noted in the job snapshots); custom mappings never fail a job.
@@ -40,8 +54,8 @@ def run_batch(request: MigrationRequest, request_id: str) -> None:
         log.info("batch %s: %d custom mapping(s) applied, %d skipped", request.batchId, len(mappings.mappings),
                  len(mappings.skipped))
     for n, chunk in enumerate(chunks, start=1):
-        migrate_chunk(request.batchId, f"{request_id}-{n}", [j.model_dump() for j in chunk], bulk, capabilities,
-                      mappings)
+        args = (request.batchId, f"{request_id}-{n}", [j.model_dump() for j in chunk], bulk, capabilities, mappings)
+        migrate_chunk(*args, hold_final=True) if hold else migrate_chunk(*args)   # switch off: the call as before
     # Separate reprice run after the whole batch (Phase 15/16). It never changes the job or batch migration status;
     # it has its own batch fields Reprice_Status__c / Reprice_Started_At__c / Reprice_Completed_At__c.
     if not s.reprice_enabled:
@@ -236,8 +250,10 @@ def _load_phase19(bulk, extracted, checks, job_by_quote, finalize, mappings: Map
 
 
 def migrate_chunk(batch_id: str, chunk_id: str, jobs: list[dict], bulk: BulkClient | None = None,
-                  capabilities: CapabilityCache | None = None, mappings: MappingSet | None = None) -> None:
-    """mappings (Phase 36): the batch's custom mappings (for_run); empty = exactly the built-in migration."""
+                  capabilities: CapabilityCache | None = None, mappings: MappingSet | None = None,
+                  hold_final: bool = False) -> None:
+    """mappings (Phase 36): the batch's custom mappings (for_run); empty = exactly the built-in migration.
+    hold_final (Phase 41f): the batch stays In Progress after its jobs; automation.finish() writes the final status."""
     mappings = mappings or MappingSet()
     bulk = bulk or BulkClient()
     sf = bulk.sf
@@ -306,6 +322,6 @@ def migrate_chunk(batch_id: str, chunk_id: str, jobs: list[dict], bulk: BulkClie
             log.exception("chunk %s: could not write the failure status", chunk_id)
     finally:
         try:
-            log.info("batch %s status -> %s", batch_id, status.finish_batch(sf, batch_id))
+            log.info("batch %s status -> %s", batch_id, status.finish_batch(sf, batch_id, hold=hold_final))
         except Exception:
             log.exception("batch %s: could not update the batch status", batch_id)

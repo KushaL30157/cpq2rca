@@ -38,6 +38,7 @@ NOT_OBSERVED = {
     ("quote", "QuoteLineGroup", "SortOrder"): "set by RCA's group ramp call, not a field write",
     ("quote", "QuoteLineItemAttribute", "AttributePicklistValueId"): "picklist attribute: no fixture (C12 not verified)",
     ("contract", "Contract", "Migrated_To_RCA_Contract__c"): "written on the source CPQ contract by load.mark",
+    ("contract", "Contract", "RCA_Managed__c"): "in-place mode: written on the source CPQ contract by load.mark",
 }
 # Objects whose records only the loaders create (keys and Ids): checked by reading the loader code, not by fixtures.
 LOADER_ONLY = {("contract", "OrderAction"), ("contract", "AppUsageAssignment")}
@@ -181,6 +182,7 @@ def _contract_plans():
                   [{"Name": "SUB-0", "SBQQ__OrderProduct__c": "I1"}])
     d.original_orders[0].update({f"{side}{part}": f"{side} {part}" for side in ("Billing", "Shipping")
                                  for part in ("Street", "City", "State", "PostalCode", "Country")}, ShipToContactId="003SHIP")
+    d.quotes = [{"Id": "a0zQ1", "SBQQ__Opportunity2__c": "006OPP"}]          # Phase 39: the sales deal
     plan, blockers = build_plan(d, contract_catalog(), job_id="a1NJOB")
     assert blockers == []
     initial.append(plan)
@@ -198,7 +200,8 @@ def _contract_plans():
                               contract_id=None),
                    amend_line("A2", "SUB", -15, 25, -375, revises="A1", action="Cancel", start="2026-10-01",
                               order_id="801O3")],
-                  amendments=[amendment("801O2", "2026-04-01"), amendment("801O3", "2026-10-01", "150")]),
+                  amendments=[amendment("801O2", "2026-04-01"), amendment("801O3", "2026-10-01", "150")],
+                  quotes=[{"Id": "a0zQ2", "SBQQ__Opportunity2__c": "006OPP2"}]),
         discovery([line("P", "KIT", 1, 500, 500, end=None, sub=None),     # new component under a bundle: No Change parent
                    amend_line("A1", "ONE", 1, 300, 300, action="New", sub=None, contract_id=None, SBQQ__QuoteLine__r=qline)],
                   amendments=[amendment()]),

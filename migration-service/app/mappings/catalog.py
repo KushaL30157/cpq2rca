@@ -97,7 +97,9 @@ QUOTE = ObjectMapping("quote", "Quote", "SBQQ__Quote__c", "Quote", tuple([
     *_address("SBQQ__", QUOTE_PATHS, "Copied. An org flow overwrites the address with the opportunity account's on create; "
                                      "on a standard quote the migration writes the CPQ value back (D-4)."),
     _r("ContractId", "SBQQ__MasterContract__c", LOOKUP, "The RCA contract migrated from the CPQ master contract "
-                                                        "(Contract.Legacy_CPQ_Contract__c).", AMENDMENT_QUOTE),
+                                                        "(Contract.Legacy_CPQ_Contract__c), or the master contract itself "
+                                                        "when it was migrated in place (RCA_Managed__c, D-158).",
+       AMENDMENT_QUOTE),
     _r("IsMigrated__c", None, CONSTANT, "false while the quote is being built; true once every line is saved and verified.",
        *QUOTE_PATHS),
     _r("Migration_Job__c", None, GENERATED, "The migration job that created the quote.", *QUOTE_PATHS),
@@ -240,6 +242,9 @@ CONTRACT = ObjectMapping("contract", "Contract", "Contract", "Contract", (
     _r("Description", "Id", DERIVED, "'Created by the CPQ to RCA contract migration from CPQ contract <Id>'.", INITIAL),
     _r("Migrated_To_RCA_Contract__c", None, GENERATED,
        "Written on the SOURCE CPQ contract, last, once everything matches: the new RCA contract (D-117).", INITIAL),
+    _r("RCA_Managed__c", None, CONSTANT,
+       "In-place mode (CONTRACT_REUSE_SOURCE, D-158): no new contract is created; the CPQ contract itself carries the RCA "
+       "orders and assets and gets true, last, once everything matches. It then shows the RCA page (D-160).", INITIAL),
 ))
 
 ORDER = ObjectMapping("order", "Order", "Order", "Order", (
@@ -258,8 +263,17 @@ ORDER = ObjectMapping("order", "Order", "Order", "Order", (
     *_address("", (INITIAL, AMENDMENT_ORDER), "Copied when present. Amendment orders take the initial sale's."),
     _r("ShipToContactId", "ShipToContactId", DIRECT, "Copied when present. Amendment orders take the initial sale's.",
        INITIAL, AMENDMENT_ORDER),
-    _r("ContractId", None, GENERATED, "The new RCA contract.", INITIAL, AMENDMENT_ORDER),
+    _r("ContractId", None, GENERATED, "The new RCA contract; in-place mode (D-158), the CPQ contract itself.",
+       INITIAL, AMENDMENT_ORDER),
     _r("Migration_Job__c", None, GENERATED, "The migration job.", INITIAL, AMENDMENT_ORDER),
+    # Phase 39 (D-159): links back to the CPQ history
+    _r("Migrated_From_CPQ_Order__c", "Id", DIRECT, "Lookup to the CPQ order this RCA order was migrated from.",
+       INITIAL, AMENDMENT_ORDER),
+    _r("Migrated_From_CPQ_Quote__c", "SBQQ__Quote__c", DIRECT, "Lookup to the CPQ quote of that CPQ order.",
+       INITIAL, AMENDMENT_ORDER),
+    _r("OpportunityId", "SBQQ__Quote__r.SBQQ__Opportunity2__c", LOOKUP,
+       "The sales deal: the opportunity of the CPQ quote of that CPQ order (left empty when it has none).",
+       INITIAL, AMENDMENT_ORDER),
 ))
 
 ORDER_ITEM = ObjectMapping("order_item", "Order Product", "OrderItem", "OrderItem", (

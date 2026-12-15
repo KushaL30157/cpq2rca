@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Metadata_Excerpt__c</fullName>
+    <description>The metadata file (cut at 131,072 characters; the full file is in the backup zip).</description>
+    <label>Metadata Excerpt</label>
+    <length>131072</length>
+    <type>LongTextArea</type>
+    <visibleLines>5</visibleLines>
+</CustomField>

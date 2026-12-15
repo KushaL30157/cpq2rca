@@ -20,6 +20,10 @@ private class ContractRecordTypeTest {
             rca.SBQQ__Quote__c = q.Id;
             update rca;
             Assert.areEqual('CPQ_Contract', [SELECT RecordType.DeveloperName FROM Contract WHERE Id = :rca.Id].RecordType.DeveloperName);
+            // Phase 39 (D-160): the migration marks a CPQ contract migrated in place; it moves to the RCA page
+            cpq.RCA_Managed__c = true;
+            update cpq;
+            Assert.areEqual('RCA_Contract', [SELECT RecordType.DeveloperName FROM Contract WHERE Id = :cpq.Id].RecordType.DeveloperName);
         } finally {
             SBQQ.TriggerControl.enable();
         }

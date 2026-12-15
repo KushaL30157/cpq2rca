@@ -14,6 +14,8 @@ def validate(d: Discovery) -> list[Blocker]:
         return [(codes.DISCOVERY_INCOMPLETE, f"Contract {d.contract_id} not found or not readable")]
     if c.get("Legacy_CPQ_Contract__c"):
         return [(codes.NOT_A_CPQ_CONTRACT, "This is an RCA contract created by the migration")]
+    if c.get("RCA_Managed__c"):
+        return [(codes.ALREADY_MIGRATED, "The contract was migrated in place: it is managed in RCA (D-158)")]
     if not c.get("SBQQ__Quote__c"):
         return [(codes.NOT_A_CPQ_CONTRACT, "Contract has no CPQ quote (SBQQ__Quote__c)")]
     if (c.get("SBQQ__Quote__r") or {}).get("SBQQ__Type__c") == "Renewal":

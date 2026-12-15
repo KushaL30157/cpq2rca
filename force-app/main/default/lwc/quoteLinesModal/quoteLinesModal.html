@@ -1,0 +1,164 @@
+<template>
+    <lightning-modal-header label={title}>
+        <template lwc:if={testCase}><p class="slds-m-top_xx-small slds-text-color_weak">{testCase}</p></template>
+    </lightning-modal-header>
+    <lightning-modal-body>
+        <template lwc:if={loading}>
+            <div class="slds-is-relative slds-p-around_xx-large"><lightning-spinner alternative-text="Loading the quote lines" size="medium"></lightning-spinner></div>
+        </template>
+        <template lwc:elseif={errorMessage}>
+            <div class="slds-notify slds-notify_alert slds-alert_error slds-m-bottom_small" role="alert">
+                <h2>{errorMessage}</h2>
+            </div>
+            <lightning-button label="Retry" icon-name="utility:refresh" onclick={handleRetry}></lightning-button>
+        </template>
+        <template lwc:elseif={view.isEmpty}>
+            <div class="slds-text-align_center slds-text-color_weak slds-p-around_medium">This quote has no lines.</div>
+        </template>
+        <template lwc:else>
+            <template lwc:if={view.hasRamp}>
+                <section class="section">
+                    <div class="section-head ramp-head">
+                        <h3 class="slds-text-heading_small">Ramp lines <span class="muted">{view.rampSummary}</span></h3>
+                        <lightning-button-group>
+                            <lightning-button label="Year blocks" variant={yearsVariant} onclick={handleShowYears}></lightning-button>
+                            <lightning-button label="Year columns" variant={matrixVariant} onclick={handleShowMatrix}></lightning-button>
+                        </lightning-button-group>
+                    </div>
+
+                    <template lwc:if={isYears}>
+                        <template for:each={view.years} for:item="y">
+                            <div key={y.key} class="year">
+                                <div class="year-head">
+                                    <span><strong>{y.title}</strong><span class="muted"> · {y.period} · {y.count}</span></span>
+                                    <span>Year subtotal <strong>{y.subtotal}</strong></span>
+                                </div>
+                                <table class="slds-table slds-table_bordered slds-table_cell-buffer">
+                                    <caption class="slds-assistive-text">{y.title} lines</caption>
+                                    <thead>
+                                        <tr class="slds-line-height_reset">
+                                            <th scope="col" class="col-num">#</th>
+                                            <th scope="col">Product</th>
+                                            <th scope="col" class="num">Qty</th>
+                                            <th scope="col" class="num">List price</th>
+                                            <th scope="col" class="num">Disc.</th>
+                                            <th scope="col" class="num">Net unit</th>
+                                            <th scope="col" class="num">Net total</th>
+                                            <th scope="col">CPQ group</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <template for:each={y.lines} for:item="l">
+                                            <tr key={l.key}>
+                                                <td>{l.lineNumber}</td>
+                                                <td class="wrap"><div title={l.productName}>{l.product}</div><div class="note">{l.note}</div></td>
+                                                <td class="num">{l.quantity}</td>
+                                                <td class="num">{l.listPrice}</td>
+                                                <td class="num">{l.discount}</td>
+                                                <td class="num">{l.netUnitPrice}</td>
+                                                <td class="num">{l.netTotal}</td>
+                                                <td>{l.group}</td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </template>
+                    </template>
+
+                    <template lwc:if={isMatrix}>
+                        <div class="box">
+                            <table class="slds-table slds-table_bordered slds-table_cell-buffer">
+                                <caption class="slds-assistive-text">Ramp lines by year</caption>
+                                <thead>
+                                    <tr class="slds-line-height_reset">
+                                        <th scope="col">Product / series</th>
+                                        <template for:each={view.matrixHead} for:item="h">
+                                            <th key={h.key} scope="col" class="num">{h.title}<div class="note">{h.period}</div></th>
+                                        </template>
+                                        <th scope="col" class="num">Series total</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <template for:each={view.matrixRows} for:item="s">
+                                        <tr key={s.key}>
+                                            <th scope="row" class="wrap row-head"><div>{s.product}</div><div class="note">{s.note}</div></th>
+                                            <template for:each={s.cells} for:item="c">
+                                                <td key={c.key} class="num"><div>{c.total}</div><div class="note">{c.detail}</div></td>
+                                            </template>
+                                            <td class="num">{s.total}</td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                                <tfoot>
+                                    <tr class="total-row">
+                                        <th scope="row">Year subtotal</th>
+                                        <template for:each={view.years} for:item="y">
+                                            <td key={y.key} class="num">{y.subtotal}</td>
+                                        </template>
+                                        <td class="num">{view.rampTotal}</td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    </template>
+                </section>
+            </template>
+
+            <template lwc:if={view.hasRegular}>
+                <section class="section">
+                    <div class="section-head regular-head">
+                        <h3 class="slds-text-heading_small">{view.regularTitle} <span class="muted">{view.regularSummary}</span></h3>
+                    </div>
+                    <div class="box">
+                        <table class="slds-table slds-table_bordered slds-table_cell-buffer">
+                            <caption class="slds-assistive-text">{view.regularTitle}</caption>
+                            <thead>
+                                <tr class="slds-line-height_reset">
+                                    <th scope="col" class="col-num">#</th>
+                                    <th scope="col">Product</th>
+                                    <th scope="col">Charge</th>
+                                    <th scope="col">Billing</th>
+                                    <th scope="col">Dates</th>
+                                    <th scope="col" class="num">Qty</th>
+                                    <th scope="col" class="num">List price</th>
+                                    <th scope="col" class="num">Disc.</th>
+                                    <th scope="col" class="num">Net unit</th>
+                                    <th scope="col" class="num">Net total</th>
+                                    <th scope="col">CPQ group</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <template for:each={view.regular} for:item="l">
+                                    <tr key={l.key}>
+                                        <td>{l.lineNumber}</td>
+                                        <td class="wrap"><div style={l.indentStyle}><div title={l.productName}>{l.product}</div><div class="note">{l.note}</div></div></td>
+                                        <td>{l.chargeType}</td>
+                                        <td>{l.billingFrequency}</td>
+                                        <td>{l.dates}</td>
+                                        <td class="num">{l.quantity}</td>
+                                        <td class="num">{l.listPrice}</td>
+                                        <td class="num">{l.discount}</td>
+                                        <td class="num">{l.netUnitPrice}</td>
+                                        <td class="num">{l.netTotal}</td>
+                                        <td>{l.group}</td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                            <tfoot>
+                                <tr class="total-row">
+                                    <th scope="row" colspan="9">Subtotal</th>
+                                    <td class="num">{view.regularTotal}</td>
+                                    <td></td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                </section>
+            </template>
+        </template>
+    </lightning-modal-body>
+    <lightning-modal-footer>
+        <lightning-button label="Close" onclick={handleClose}></lightning-button>
+    </lightning-modal-footer>
+</template>

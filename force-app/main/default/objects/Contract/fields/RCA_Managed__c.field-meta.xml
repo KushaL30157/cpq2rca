@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>RCA_Managed__c</fullName>
+    <defaultValue>false</defaultValue>
+    <description>Set by the migration on a CPQ contract migrated in place (CONTRACT_REUSE_SOURCE, D-158): the contract itself now carries the RCA orders and assets. Moves it to the RCA record type (D-160); Migrate Selected refuses it.</description>
+    <inlineHelpText>Migrated in place: this CPQ contract is now managed in Revenue Cloud. Its CPQ quotes, orders and subscriptions stay as history.</inlineHelpText>
+    <label>RCA Managed</label>
+    <trackTrending>false</trackTrending>
+    <type>Checkbox</type>
+</CustomField>
