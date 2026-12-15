@@ -50,24 +50,24 @@ System.assertEquals(4, option.size(), 'MIG19C and MIG20 bundle options are requi
 Id dimension = [SELECT Id FROM SBQQ__Dimension__c WHERE SBQQ__Product__r.ProductCode = 'MIG20-CPQ-MDQ' AND SBQQ__Type__c = 'Year' LIMIT 1].Id;
 
 // case -> {label, quote term in months, tokens}. Tokens (as phase19_seed_r20.apex):
-//   RAMP:q,q[:d,d]  MIG19C-SUB annual line ramp, one segment per year (optional per-year discount)
-//   GRAMP:q,q       the same with one CPQ group per year
+//   RAMP:q,q[:d,d]  MIG20-CPQ-MDQ annual MDQ ramp (Year dimension), one segment per year (optional per-year discount)
+//   GRAMP:q,q       MIG19C-SUB, one segment per year in one CPQ group per year
 //   BUNDLE:n:disc   MIG19C kit n -> controller n (Discount (%) attribute = disc) -> module 2n
 //   FEE             P-CPQ-ONE x1        SUB:q:months   P-CPQ-SUB, one line over <months>
 //   GROUPSUB:q      P-CPQ-SUB in one CPQ group with its own dates and a 10% additional discount
 //   MIG20RAMP       MIG20 parent (24 months) -> MDQ option 2 / 3 per year + flat sibling (24 months)
 Map<String, List<Object>> cases = new Map<String, List<Object>>{
     'TQ-13' => new List<Object>{ 'TQ-13 24-month subscription (A2)', 24, new List<String>{ 'SUB:5:24' } },
-    'TQ-14' => new List<Object>{ 'TQ-14 Annual ramp + one-time fee (B2)', 12, new List<String>{ 'RAMP:2,3', 'FEE' } },
-    'TQ-15' => new List<Object>{ 'TQ-15 Ramp with a discount in year 2 (B3)', 12, new List<String>{ 'RAMP:2,3:0,10' } },
-    'TQ-16' => new List<Object>{ 'TQ-16 Two ramp series + fee (B4)', 12, new List<String>{ 'RAMP:2,3', 'RAMP:1,4', 'FEE' } },
+    'TQ-14' => new List<Object>{ 'TQ-14 Annual ramp + one-time fee (B2)', 24, new List<String>{ 'RAMP:2,3', 'FEE' } },
+    'TQ-15' => new List<Object>{ 'TQ-15 Ramp with a discount in year 2 (B3)', 24, new List<String>{ 'RAMP:2,3:0,10' } },
+    'TQ-16' => new List<Object>{ 'TQ-16 Two ramp series + fee (B4)', 24, new List<String>{ 'RAMP:2,3', 'RAMP:1,4', 'FEE' } },
     'TQ-17' => new List<Object>{ 'TQ-17 Group ramp, one group per year (B5)', 12, new List<String>{ 'GRAMP:2,3' } },
     'TQ-18' => new List<Object>{ 'TQ-18 Nested bundle with Discount (%) attribute (C1)', 12, new List<String>{ 'BUNDLE:1:10' } },
     'TQ-19' => new List<Object>{ 'TQ-19 Bundle + one-time fee (C3)', 12, new List<String>{ 'BUNDLE:1:10', 'FEE' } },
     'TQ-20' => new List<Object>{ 'TQ-20 Bundle with a ramped option (D1)', 24, new List<String>{ 'MIG20RAMP' } },
     'TQ-21' => new List<Object>{ 'TQ-21 CPQ group with dates and discount (E1)', 12, new List<String>{ 'GROUPSUB:2' } },
     'TQ-22' => new List<Object>{ 'TQ-22 18-month term (A4, expected fail)', 18, new List<String>{ 'SUB:5:18' } },
-    'TQ-23' => new List<Object>{ 'TQ-23 Ramp beside a bundle (D2, expected fail)', 12, new List<String>{ 'RAMP:2,3', 'BUNDLE:1:10' } }
+    'TQ-23' => new List<Object>{ 'TQ-23 Ramp beside a bundle (D2, expected fail)', 24, new List<String>{ 'RAMP:2,3', 'BUNDLE:1:10' } }
 };
 Set<String> done = new Set<String>();
 for (SBQQ__Quote__c q : [SELECT SBQQ__BillingName__c FROM SBQQ__Quote__c WHERE SBQQ__Account__c = :acc.Id
@@ -115,7 +115,11 @@ for (String k : quotes.keySet()) {
             List<String> discs = part.size() > 2 ? part[2].split(',') : new List<String>();
             for (Integer year = 0; year < qtys.size(); year++) {
                 Date periodStart = start.addMonths(12 * year);
-                SBQQ__QuoteLine__c l = line(q.Id, pbe.get('MIG19C-SUB'), Decimal.valueOf(qtys[year]), position, true, 12);
+                // RAMP is a real CPQ MDQ ramp (MIG20-CPQ-MDQ + its Year dimension), as TQ-08 / TQ-20; GRAMP keeps
+                // MIG19C-SUB with one CPQ group per year.
+                Boolean mdq = part[0] == 'RAMP';
+                SBQQ__QuoteLine__c l = line(q.Id, pbe.get(mdq ? 'MIG20-CPQ-MDQ' : 'MIG19C-SUB'), Decimal.valueOf(qtys[year]), position, true, 12);
+                if (mdq) { l.SBQQ__Dimension__c = dimension; }
                 l.SBQQ__SegmentKey__c = 'SC-' + k + '-' + series;
                 l.SBQQ__SegmentIndex__c = year + 1;
                 l.SBQQ__SegmentLabel__c = 'Year ' + (year + 1);
@@ -239,7 +243,7 @@ SBQQ__QuoteLine__c optionLine(SBQQ__QuoteLine__c l, Id parent, Id opt) {
     l.SBQQ__RequiredBy__c = parent;
     l.SBQQ__ProductOption__c = opt;
     l.SBQQ__OptionLevel__c = 1;
-    l.SBQQ__OptionType__c = 'Related Product';
+    l.SBQQ__OptionType__c = 'Component';           // MIG20 options are 'Component' (Phase 42)
     l.SBQQ__Bundled__c = false;
     return l;
 }

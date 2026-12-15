@@ -16,6 +16,7 @@ Map<String, List<Date>> plan = new Map<String, List<Date>>{
     'TC-05' => new List<Date>{ Date.newInstance(2026, 9, 1) },                                  // 5 -> 0
     'TC-06' => new List<Date>{ Date.newInstance(2026, 4, 1), Date.newInstance(2026, 10, 1) },   // 10 -> 15, then -> 0
     'TC-07' => new List<Date>{ Date.newInstance(2027, 2, 1) },                                  // 10 -> 15 for February only
+    'TC-11' => new List<Date>{ Date.newInstance(2026, 7, 1) },                                  // MDQ ramp +2 from July: 10 -> 12, 15 -> 17
     'TQ-05' => new List<Date>{ Date.newInstance(2026, 7, 1) },                                  // quote: 10 -> 15
     'TQ-06' => new List<Date>{ Date.newInstance(2026, 9, 1) },                                  // quote: 10 -> 7 + new products
     'TQ-07' => new List<Date>{ Date.newInstance(2026, 9, 1) },                                  // quote: 10 -> 0
@@ -48,10 +49,15 @@ for (String k : plan.keySet()) {
         last.SBQQ__StartDate__c = plan.get(k)[n - 1];
         last.SBQQ__Primary__c = true;
         update last;
-        List<SBQQ__QuoteLine__c> lines = [SELECT Id, SBQQ__Product__r.ProductCode, SBQQ__Quantity__c FROM SBQQ__QuoteLine__c
-                                          WHERE SBQQ__Quote__c = :last.Id];
+        List<SBQQ__QuoteLine__c> lines = [SELECT Id, SBQQ__Product__r.ProductCode, SBQQ__Quantity__c, SBQQ__SegmentIndex__c
+                                          FROM SBQQ__QuoteLine__c WHERE SBQQ__Quote__c = :last.Id];
         List<SBQQ__QuoteLine__c> changed = new List<SBQQ__QuoteLine__c>();
         for (SBQQ__QuoteLine__c l : lines) {
+            // TC-11: +2 on EVERY segment of the MDQ ramp (Year 1 10 -> 12, Year 2 15 -> 17). CPQ orders only the changed
+            // segments and refuses to activate an order with part of a series ("partially segmented order items").
+            if (k == 'TC-11' && l.SBQQ__Product__r.ProductCode == 'MIG20-CPQ-MDQ') {
+                l.SBQQ__Quantity__c = l.SBQQ__SegmentIndex__c == 1 ? 12 : 17; changed.add(l);
+            }
             if (l.SBQQ__Product__r.ProductCode != 'P-CPQ-SUB') { continue; }
             if (k == 'TC-02' || k == 'TC-07' || k == 'TQ-05' || k == 'TQ-11') { l.SBQQ__Quantity__c = 15; changed.add(l); }
             if (k == 'TC-03' || k == 'TQ-06') { l.SBQQ__Quantity__c = 7; changed.add(l); }
@@ -81,7 +87,7 @@ for (String k : plan.keySet()) {
     } else if (n < plan.get(k).size()) {
         Boolean previousDone = true;
         if (last != null) {
-            List<Order> o = [SELECT Id, SBQQ__Contracted__c FROM Order WHERE SBQQ__Quote__c = :last.Id];
+            List<Order> o = [SELECT Id, SBQQ__Contracted__c FROM Order WHERE SBQQ__Quote__c = :last.Id AND Legacy_CPQ_Order__c = null];
             previousDone = !o.isEmpty() && o[0].SBQQ__Contracted__c
                 && [SELECT COUNT() FROM OrderItem WHERE OrderId = :o[0].Id AND SBQQ__Subscription__c = null AND SBQQ__Asset__c = null] == 0;
         }

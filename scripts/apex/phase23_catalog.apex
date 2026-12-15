@@ -84,4 +84,19 @@ for (String role : new List<String>{ 'LIC', 'DEV' }) {
             DoesBundlePriceIncludeChild = false, IsComponentRequired = true, IsDefaultComponent = true);
     }
 }
+// Phase 42: a configurable bundle, so the quantity-editable CPQ options stay editable on RCA quotes. RCA needs the
+// components in a group before the parent converts to Configure During Sale = Allowed, and only then IsQuantityEditable.
+if ([SELECT COUNT() FROM ProductComponentGroup WHERE ParentProductId = :rca.get('SUITE')] == 0) {
+    insert new ProductComponentGroup(Name = 'Components', Code = 'PCG-MIG23-RCA-SUITE', ParentProductId = rca.get('SUITE'), Sequence = 1);
+}
+Id suiteGroup = [SELECT Id FROM ProductComponentGroup WHERE ParentProductId = :rca.get('SUITE') LIMIT 1].Id;
+List<ProductRelatedComponent> suiteComponents = [SELECT Id FROM ProductRelatedComponent
+    WHERE ParentProductId = :rca.get('SUITE') AND ProductComponentGroupId = null];
+for (ProductRelatedComponent c : suiteComponents) { c.ProductComponentGroupId = suiteGroup; }
+update suiteComponents;
+Product2 suite = [SELECT Id, ConfigureDuringSale FROM Product2 WHERE Id = :rca.get('SUITE')];
+if (suite.ConfigureDuringSale != 'Allowed') { suite.ConfigureDuringSale = 'Allowed'; update suite; }
+suiteComponents = [SELECT Id FROM ProductRelatedComponent WHERE ParentProductId = :rca.get('SUITE') AND IsQuantityEditable = false];
+for (ProductRelatedComponent c : suiteComponents) { c.IsQuantityEditable = true; }
+update suiteComponents;
 System.debug(LoggingLevel.ERROR, 'P23 CATALOG cpq=' + JSON.serialize(cpq) + ' rca=' + JSON.serialize(rca));

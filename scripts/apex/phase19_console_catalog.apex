@@ -68,6 +68,22 @@ for (String name : new List<String>{'CONTROLLER','MODULE'}) {
             DoesBundlePriceIncludeChild=controller, IsComponentRequired=true, IsDefaultComponent=true);
     }
 }
+// Phase 42: KIT and CONTROLLER become configurable bundles (Configure During Sale = Allowed), as on the migrated quotes.
+// RCA converts a parent only once its components sit in a group, and a nested bundle only after its parent (KIT first).
+// The components stay quantity-fixed, as the CPQ options are.
+for (String name : new List<String>{'KIT','CONTROLLER'}) {
+    Id parent = products.get('MIG19C-RCA-' + name).Id;
+    if ([SELECT COUNT() FROM ProductComponentGroup WHERE ParentProductId=:parent] == 0) {
+        insert new ProductComponentGroup(Name='Components', Code='PCG-MIG19C-RCA-' + name, ParentProductId=parent, Sequence=1);
+    }
+    Id componentGroup = [SELECT Id FROM ProductComponentGroup WHERE ParentProductId=:parent LIMIT 1].Id;
+    List<ProductRelatedComponent> components = [SELECT Id FROM ProductRelatedComponent
+        WHERE ParentProductId=:parent AND ProductComponentGroupId=null];
+    for (ProductRelatedComponent c : components) { c.ProductComponentGroupId = componentGroup; }
+    update components;
+    Product2 bundle = [SELECT Id, ConfigureDuringSale FROM Product2 WHERE Id=:parent];
+    if (bundle.ConfigureDuringSale != 'Allowed') { bundle.ConfigureDuringSale = 'Allowed'; update bundle; }
+}
 List<AttributeDefinition> definitions = [SELECT Id FROM AttributeDefinition WHERE DeveloperName='MIG19C_ControllerDiscount'];
 if (definitions.isEmpty()) {
     AttributeDefinition attribute = new AttributeDefinition(Name='MIG19C Controller Discount', DeveloperName='MIG19C_ControllerDiscount',

@@ -16,10 +16,12 @@ Integer n = 0;
 List<SBQQ__Quote__c> toOrder = [SELECT Id FROM SBQQ__Quote__c WHERE SBQQ__Account__c = :acc
     AND (SBQQ__BillingName__c LIKE 'MIGTEST SC C %' OR SBQQ__BillingName__c LIKE 'MIGTEST SC O %')
     AND SBQQ__Primary__c = true AND SBQQ__Ordered__c = false AND SBQQ__Uncalculated__c = false AND SBQQ__LineItemCount__c > 0];
-List<Order> drafts = [SELECT Id FROM Order WHERE AccountId = :acc AND Status = 'Draft'
+// Legacy_CPQ_Order__c = null: CPQ orders only. Since Phase 39 the migrated RCA orders also point at the CPQ quote; they must
+// never be activated or contracted here.
+List<Order> drafts = [SELECT Id FROM Order WHERE AccountId = :acc AND Status = 'Draft' AND Legacy_CPQ_Order__c = null
     AND SBQQ__Quote__r.SBQQ__BillingName__c LIKE 'MIGTEST SC C %'];
 List<Order> toContract = [SELECT Id FROM Order WHERE AccountId = :acc AND Status = 'Activated' AND SBQQ__Contracted__c = false
-    AND SBQQ__Quote__r.SBQQ__BillingName__c LIKE 'MIGTEST SC C %'];
+    AND Legacy_CPQ_Order__c = null AND SBQQ__Quote__r.SBQQ__BillingName__c LIKE 'MIGTEST SC C %'];
 
 List<Order> redate = new List<Order>();
 List<OrderItem> redateItems = new List<OrderItem>();

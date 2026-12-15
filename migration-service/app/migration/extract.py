@@ -160,7 +160,7 @@ def extract(bulk: BulkClient, cpq_quote_ids: list[str], capabilities: Capability
     result.source_products = {row["Id"]: row for row in related("Product2", source_fields, "Id", cpq_product_ids)}
     if any(row.get("SBQQ__RequiredBy__c") for row in lines):
         component_fields = ["Id", "ParentProductId", "ChildProductId", "ProductRelationshipTypeId", "QuantityScaleMethod"]
-        component_fields += available("ProductRelatedComponent", ["Quantity", "DoesBundlePriceIncludeChild"])
+        component_fields += available("ProductRelatedComponent", ["Quantity", "DoesBundlePriceIncludeChild", "IsQuantityEditable"])
         for row in related("ProductRelatedComponent", component_fields, "ParentProductId", {p["Id"] for p in products}):
             catalog.components.setdefault((row["ParentProductId"], row["ChildProductId"]), []).append(row)
     crosswalks = [entry for pid, values in mappings.items() if pid in cpq_product_ids for entry in values.values()]

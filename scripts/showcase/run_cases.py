@@ -1,7 +1,7 @@
 ﻿r"""Showcase catalog (docs/TEST-CASES.md): migrate the test cases the way the console does, then report the results.
 
-    python scripts/showcase/run_cases.py contracts   # Contracts tab "Migrate Selected" on every labelled contract
-                                                      # (except the one labelled "leave unmigrated", TQ-11's base)
+    python scripts/showcase/run_cases.py contracts   # Contracts tab "Migrate Selected" on every labelled contract not yet
+                                                      # migrated in place (RCA_Managed__c), except "leave unmigrated" (TQ-11's base)
     python scripts/showcase/run_cases.py quotes      # Quotes tab "Migrate Selected" on every labelled quote
     python scripts/showcase/run_cases.py report      # latest job of every labelled record, compared with CPQ
     python scripts/showcase/run_cases.py wait <id>   # wait for a batch already started, then report
@@ -30,7 +30,8 @@ OUT = Path(__file__).resolve().parent / "out"
 
 START = {
     "contracts": """List<Id> ids = new List<Id>(new Map<Id, Contract>([SELECT Id FROM Contract WHERE Account.Name = 'MIGTEST Showcase'
-    AND Migration_Test_Case__c != null AND Legacy_CPQ_Contract__c = null AND (NOT Migration_Test_Case__c LIKE '%leave unmigrated%')]).keySet());
+    AND Migration_Test_Case__c != null AND Legacy_CPQ_Contract__c = null AND RCA_Managed__c = false
+    AND (NOT Migration_Test_Case__c LIKE '%leave unmigrated%')]).keySet());
 System.debug(LoggingLevel.ERROR, 'SC RUN batch=' + ContractMigrationController.startContractMigration(ids) + ' n=' + ids.size());""",
     "quotes": """List<Id> ids = new List<Id>(new Map<Id, SBQQ__Quote__c>([SELECT Id FROM SBQQ__Quote__c
     WHERE (SBQQ__Account__r.Name = 'MIGTEST Showcase' OR SBQQ__Account__r.Name LIKE 'MIGTEST Demo%')

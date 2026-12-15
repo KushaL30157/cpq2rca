@@ -96,6 +96,29 @@ def test_bundle_holds_unverified_shapes(problem, message):
     assert not check.ok and message in check.error_message()
 
 
+def proportional(rows, x, editable):
+    """Phase 42 (MIG20 catalog since 2026-12-15): CPQ 'Component' options -> RCA Proportional components."""
+    for row in rows[1:]:
+        row["SBQQ__OptionType__c"] = "Component"
+    for comps in x.catalog.components.values():
+        comps[0].update(QuantityScaleMethod="Proportional", Quantity=1, IsQuantityEditable=editable)
+
+
+def test_proportional_editable_component_keeps_its_ramp_quantities():
+    q, rows, x = bundle()
+    proportional(rows, x, editable=True)
+    plan = make_plan(q, rows, x)
+    assert [plan.lines[f"mdq{y}:{y}"]["Quantity"] for y in (1, 2)] == ["2", "3"]
+    assert plan.relationships["mdq1:1"]["AssociatedQuantScaleMethod"] == "Proportional"
+
+
+def test_proportional_fixed_component_must_equal_parent_times_component_quantity():
+    q, rows, x = bundle()
+    proportional(rows, x, editable=False)
+    check = validate_phase19(q, rows, x, Settings())
+    assert not check.ok and "quantity differs from its catalog relationship" in check.error_message()
+
+
 def test_separate_ramp_beside_bundle_is_a_different_held_shape():
     q, rows, x = bundle()
     for row in rows[2:]:

@@ -139,7 +139,7 @@ SBQQ__QuoteLine__c optionLine(SBQQ__QuoteLine__c line, Id parent, Id opt) {
     line.SBQQ__RequiredBy__c = parent;
     line.SBQQ__ProductOption__c = opt;
     line.SBQQ__OptionLevel__c = 1;
-    line.SBQQ__OptionType__c = 'Related Product';
+    line.SBQQ__OptionType__c = 'Component';           // MIG20 options are 'Component' (Phase 42)
     line.SBQQ__Bundled__c = false;
     return line;
 }
