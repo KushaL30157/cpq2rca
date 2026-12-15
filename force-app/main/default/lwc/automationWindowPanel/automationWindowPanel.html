@@ -1,0 +1,31 @@
+<template>
+    <template lwc:if={window}>
+        <div class={boxClass} role="status">
+            <div class="slds-grid slds-grid_vertical-align-center">
+                <div class="slds-col">
+                    <p class="slds-text-heading_small">
+                        <lightning-icon icon-name={iconName} size="x-small" class="slds-m-right_x-small"></lightning-icon>
+                        {headline}
+                    </p>
+                    <p class="slds-m-top_xx-small">{detailLine}</p>
+                    <p lwc:if={window.error} class="slds-m-top_xx-small slds-text-color_error">{window.error}</p>
+                </div>
+                <div class="slds-col slds-no-flex">
+                    <lightning-button label="Details" variant="base" onclick={toggleDetails} class="slds-m-right_small"></lightning-button>
+                    <lightning-button lwc:if={window.canRestore} label="Restore now" variant={restoreVariant}
+                        onclick={handleRestore} disabled={busy}></lightning-button>
+                </div>
+            </div>
+            <template lwc:if={showDetails}>
+                <table class="slds-table slds-table_cell-buffer slds-table_bordered slds-m-top_small">
+                    <thead><tr><th>Type</th><th>Automation</th><th>State</th><th>Note</th></tr></thead>
+                    <tbody>
+                        <template for:each={window.components} for:item="c">
+                            <tr key={c.name}><td>{c.type}</td><td>{c.name}</td><td>{c.state}</td><td>{c.error}</td></tr>
+                        </template>
+                    </tbody>
+                </table>
+            </template>
+        </div>
+    </template>
+</template>

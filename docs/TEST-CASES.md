@@ -132,6 +132,30 @@ orders and assets. Details in [Phase 39](phases/Phase-39-Reuse-CPQ-Contract-Desi
 - Cleanup with `--showcase` deletes a contract migrated in place together with its activated RCA orders (they go to
   the Recycle Bin); the assets stay, as before.
 
+### Phase 41 run: org automation switched off around every batch (15 December 2026)
+
+The service ran with `AUTOMATION_CONTROL_ENABLED=true` (D-167, D-177). Each batch switched off the 5 in-scope
+automations for its run, and switched them back on from the snapshot afterwards:
+- `Price_Override_Not_Negative`;
+- the triggers `RLM_QuoteItemTrigger` and `RLM_QuoteLineItemRampTrigger`;
+- the flows `RLM_Order_to_Billing_Schedule_Flow` and `RLM_Update_Quote_Billing_Info_From_Opportunity_Account`.
+
+Details are in [Phase 41 §21](phases/Phase-41-Automation-Control-Design.md).
+
+- **Batches:** contracts MB-00080 (TC-09 and TC-10 only) and quotes MB-00081 (all 33). They shared one automation
+  window, AS-00011, which was restored after the reprice.
+- **Results:** every case ended as expected above, with the same totals and *Amount Variance* 0, and every reprice
+  succeeded. TQ-05/06/07 (with `RLM_QuoteItemTrigger` off) and TQ-14 to TQ-17 (with the ramp trigger off) are
+  unchanged. TQ-11 succeeds, because its base contract was migrated in Phase 39 (above).
+- **Contracts:** TC-01 to TC-08 and the TQ base contracts were not re-run. They are migrated in place and can't be
+  selected again; re-run them after a re-seed.
+- **Kill test:** the service was restarted during MB-00082 (TQ-01 to TQ-04). Automation was restored at once, but the
+  4 jobs stayed at Extracting. They were closed by hand as `SERVICE_RESTARTED`. Their old RCA quotes had already
+  been deleted when that batch started (D-108), so TQ-01 to TQ-04 were migrated again in MB-00083: all Succeeded,
+  with variance 0.
+- **Pricing regression:** `scripts/phase33/regression.py` on 27 quotes and 1 order found 0 differences between
+  automation on and off.
+
 ## How to demonstrate
 
 **Order matters.** Migrate the contracts before the quotes. If you migrate TQ-05 to TQ-07 before their base

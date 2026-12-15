@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Automation_Error__c</fullName>
+    <description>Phase 41: why preparing or restoring the org failed for this batch (AUTOMATION_PREP_FAILED / AUTOMATION_RESTORE_FAILED).</description>
+    <label>Automation Error</label>
+    <length>32768</length>
+    <type>LongTextArea</type>
+    <visibleLines>5</visibleLines>
+</CustomField>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">
+    <description>Phase 41 (D-166): an object the migration writes; unmanaged automation on it is switched off around migration batches.</description>
+    <label>Automation Scope Object</label>
+    <pluralLabel>Automation Scope Objects</pluralLabel>
+    <visibility>Public</visibility>
+</CustomObject>

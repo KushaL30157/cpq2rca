@@ -34,11 +34,12 @@ def set_batch(sf: SalesforceClient, batch_id: str, **fields) -> None:
     patch_records(sf, "Migration_Batch__c", [{"Id": batch_id, **fields}])
 
 
-def finish_batch(sf: SalesforceClient, batch_id: str) -> str:
-    """If every job of the batch is terminal: Completed / Completed With Errors. Returns the batch status written."""
+def finish_batch(sf: SalesforceClient, batch_id: str, hold: bool = False) -> str:
+    """If every job of the batch is terminal: Completed / Completed With Errors. Returns the batch status written.
+    hold (Phase 41f): the batch still has work after its jobs (reprice, restoring org automation): stay In Progress."""
     jobs = query(sf, f"SELECT Status__c FROM Migration_Job__c WHERE Migration_Batch__c = '{batch_id}'")
     statuses = [j["Status__c"] for j in jobs]
-    if statuses and all(s in TERMINAL for s in statuses):
+    if statuses and all(s in TERMINAL for s in statuses) and not hold:
         status = "Completed" if all(s == "Succeeded" for s in statuses) else "Completed With Errors"
         set_batch(sf, batch_id, Status__c=status, Completed_At__c=now())
     else:

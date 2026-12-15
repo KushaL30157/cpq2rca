@@ -66,6 +66,21 @@ class Settings(BaseSettings):
     # delete / reload endpoints answer 403.
     custom_mappings_enabled: bool = False
 
+    # Phase 41 (D-170): local copy of each automation snapshot's backup (original.zip, restore plan, snapshot, report).
+    # The second copy is a Salesforce File on the snapshot record. The write-ahead journal is data_dir/automation.db.
+    automation_backup_dir: Path = SERVICE_ROOT / "data" / "automation"
+    # Phase 41f (D-167): switch org automation off around every migration and contract batch, and restore it after.
+    # Off = batches run exactly as before. The first batch opens the window, overlapping ones join, the last restores.
+    automation_control_enabled: bool = False
+    automation_lease_minutes: int = 30            # Lease_Expires_At__c = now + this, renewed by the heartbeat
+    automation_heartbeat_s: float = 300
+    # Phase 41e: test level of a restore deploy (and of RESTORE_CHECK) that contains a trigger. Rules alone always deploy
+    # with NoTestRun. Production must run tests for Apex: RunLocalTests, or RunSpecifiedTests with the list below (15.4).
+    automation_apex_test_level: str = "NoTestRun"
+    automation_apex_tests: list[str] = Field(default_factory=list)
+    automation_restore_attempts: int = 3          # a failed restore deploy or flow activation is retried
+    automation_retry_backoff_s: float = 30        # wait attempt x this between attempts
+
     # Reprice after each batch (Phase 15): Place Sales Transaction, Force pricing, configuration skipped (D-77/D-78)
     reprice_enabled: bool = True
     reprice_concurrency: int = 5          # quotes repriced in parallel (no Opportunity grouping, D-89)

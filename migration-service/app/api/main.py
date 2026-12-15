@@ -12,6 +12,7 @@ import jwt
 from fastapi import BackgroundTasks, Depends, FastAPI, Form, Header, HTTPException, status
 from fastapi.responses import JSONResponse
 
+from app.api import automation as automation_api
 from app.api import mappings as mappings_api
 from app.api.idempotency import IdempotencyStore
 from app.api.schemas import (ContractMigrationRequest, MigrationAccepted, MigrationRequest, RepriceAccepted, RepriceRequest,
@@ -34,6 +35,12 @@ async def lifespan(_app: FastAPI):
             MAPPING_CACHE.reload(mappings_api.sf_client())
         except Exception:  # noqa: BLE001
             log.warning("custom mappings not loaded at startup; retried on first use")
+    # Phase 41g (D-181): restore any window left open by an earlier run, then keep checking. Always, whatever
+    # AUTOMATION_CONTROL_ENABLED says: a window may have been opened from the command line, or before the switch was
+    # turned off. Runs in a daemon thread, so the API starts at once; an unreachable org is retried next tick.
+    from app.automation import recovery
+    from app.automation.window import manager
+    recovery.start(manager())
     yield
 
 
@@ -92,6 +99,8 @@ def require_token(authorization: str | None = Header(default=None)) -> str:
 
 # Phase 36: Review Mapping (built-in mapping, D-151; custom mappings, D-152/D-153), all behind the bearer token
 app.include_router(mappings_api.router, dependencies=[Depends(require_token)])
+# Phase 41g: automation window state and "Restore now"
+app.include_router(automation_api.router, prefix="/v1/automation", dependencies=[Depends(require_token)])
 
 
 @app.post("/v1/migrations", status_code=status.HTTP_202_ACCEPTED, response_model=MigrationAccepted)

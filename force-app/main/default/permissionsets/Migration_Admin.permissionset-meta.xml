@@ -331,6 +331,66 @@
     <fieldPermissions><editable>false</editable><field>Migration_Field_Mapping__c.Deactivated_By__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>Migration_Field_Mapping__c.Deactivated_At__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>Migration_Field_Mapping__c.Validation_Snapshot__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Snapshot__c.Backup_File_Id__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Snapshot__c.Backup_Sha256__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Snapshot__c.Captured_At__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Snapshot__c.Component_Count__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Snapshot__c.Deactivate_Deploy_Ids__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Snapshot__c.Deactivated_At__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Snapshot__c.Deactivated_Count__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Snapshot__c.Error__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Snapshot__c.Last_Alert_At__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Snapshot__c.Last_Heartbeat_At__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Snapshot__c.Lease_Expires_At__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Snapshot__c.Lease_Holders__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Snapshot__c.Opened_By_Batch__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Snapshot__c.Org_Id__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Snapshot__c.Restore_Check_Deploy_Id__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Snapshot__c.Restore_Deploy_Ids__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Snapshot__c.Restored_At__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Snapshot__c.Service_Version__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Snapshot__c.Status__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Snapshot__c.Test_Level__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Snapshot__c.Verified_At__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Component__c.Action__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Component__c.Deactivated_Sha256__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Component__c.Error__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Component__c.Exclusion_Reason__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Component__c.Full_Name__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Component__c.Namespace__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Component__c.Object__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Component__c.Original_Active__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Component__c.Original_Active_Version__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Component__c.Original_Last_Modified__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Component__c.Original_Sha256__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Component__c.Post_Deactivate_Last_Modified__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Component__c.Salesforce_Id__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Component__c.State__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Component__c.Type__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Component__c.Unique_Key__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Version__c.Api_Version__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Version__c.Is_Active__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Version__c.Last_Modified_By__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Version__c.Last_Modified_Date__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Version__c.Metadata_Excerpt__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Version__c.Sha256__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Version__c.Status__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Version__c.Version_Number__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Version__c.Version_Salesforce_Id__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Execution_Journal__c.Attempt__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Execution_Journal__c.Batch__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Execution_Journal__c.Component__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Execution_Journal__c.Deploy_Id__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Execution_Journal__c.Ended_At__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Execution_Journal__c.Idempotency_Key__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Execution_Journal__c.Request__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Execution_Journal__c.Response__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Execution_Journal__c.Sequence__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Execution_Journal__c.Started_At__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Execution_Journal__c.Status__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Execution_Journal__c.Step__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Batch__c.Automation_Snapshot__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Batch__c.Automation_Error__c</field><readable>true</readable></fieldPermissions>
     <hasActivationRequired>false</hasActivationRequired>
     <label>Migration Admin</label>
     <objectPermissions>
@@ -352,6 +412,10 @@
         <viewAllRecords>true</viewAllRecords>
     </objectPermissions>
     <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Migration_Field_Mapping__c</object><viewAllRecords>true</viewAllRecords></objectPermissions>
+    <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Automation_Snapshot__c</object><viewAllRecords>true</viewAllRecords></objectPermissions>
+    <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Automation_Component__c</object><viewAllRecords>true</viewAllRecords></objectPermissions>
+    <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Automation_Version__c</object><viewAllRecords>true</viewAllRecords></objectPermissions>
+    <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Automation_Execution_Journal__c</object><viewAllRecords>true</viewAllRecords></objectPermissions>
     <tabSettings>
         <tab>Migration_Batch__c</tab>
         <visibility>Visible</visibility>

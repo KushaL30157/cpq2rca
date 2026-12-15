@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Deactivated_Count__c</fullName>
+    <description>Automations currently switched off by this window.</description>
+    <label>Deactivated Count</label>
+    <summaryForeignKey>Automation_Component__c.Snapshot__c</summaryForeignKey>
+    <summaryFilterItems>
+        <field>Automation_Component__c.State__c</field>
+        <operation>equals</operation>
+        <value>Deactivated</value>
+    </summaryFilterItems>
+    <summaryOperation>count</summaryOperation>
+    <trackTrending>false</trackTrending>
+    <type>Summary</type>
+</CustomField>

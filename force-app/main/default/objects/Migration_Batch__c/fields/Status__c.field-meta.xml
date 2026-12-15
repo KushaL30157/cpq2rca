@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
     <fullName>Status__c</fullName>
-    <description>Batch lifecycle: Draft, then Submitted (or Dispatch Failed), In Progress, and finally Completed or Completed With Errors.</description>
+    <description>Batch lifecycle: Draft, then Submitted (or Dispatch Failed), Preparing Org (Phase 41, automation switched off), In Progress, Restoring Org (Phase 41), and finally Completed or Completed With Errors.</description>
     <label>Status</label>
     <required>false</required>
     <trackTrending>false</trackTrending>
@@ -26,9 +26,19 @@
                 <label>Dispatch Failed</label>
             </value>
             <value>
+                <fullName>Preparing Org</fullName>
+                <default>false</default>
+                <label>Preparing Org</label>
+            </value>
+            <value>
                 <fullName>In Progress</fullName>
                 <default>false</default>
                 <label>In Progress</label>
+            </value>
+            <value>
+                <fullName>Restoring Org</fullName>
+                <default>false</default>
+                <label>Restoring Org</label>
             </value>
             <value>
                 <fullName>Completed</fullName>

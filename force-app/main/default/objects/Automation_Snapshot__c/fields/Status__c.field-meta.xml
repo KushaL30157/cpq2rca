@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Status__c</fullName>
+    <description>Window lifecycle (Phase 41 section 8).</description>
+    <label>Status</label>
+    <required>false</required>
+    <trackTrending>false</trackTrending>
+    <type>Picklist</type>
+    <valueSet>
+        <restricted>true</restricted>
+        <valueSetDefinition>
+            <sorted>false</sorted>
+            <value>
+                <fullName>Capturing</fullName>
+                <default>false</default>
+                <label>Capturing</label>
+            </value>
+            <value>
+                <fullName>Captured</fullName>
+                <default>false</default>
+                <label>Captured</label>
+            </value>
+            <value>
+                <fullName>Verified</fullName>
+                <default>false</default>
+                <label>Verified</label>
+            </value>
+            <value>
+                <fullName>Deactivating</fullName>
+                <default>false</default>
+                <label>Deactivating</label>
+            </value>
+            <value>
+                <fullName>Active Window</fullName>
+                <default>false</default>
+                <label>Active Window</label>
+            </value>
+            <value>
+                <fullName>Restoring</fullName>
+                <default>false</default>
+                <label>Restoring</label>
+            </value>
+            <value>
+                <fullName>Restored</fullName>
+                <default>false</default>
+                <label>Restored</label>
+            </value>
+            <value>
+                <fullName>Restore Failed</fullName>
+                <default>false</default>
+                <label>Restore Failed</label>
+            </value>
+            <value>
+                <fullName>Drifted</fullName>
+                <default>false</default>
+                <label>Drifted</label>
+            </value>
+            <value>
+                <fullName>Abandoned</fullName>
+                <default>false</default>
+                <label>Abandoned</label>
+            </value>
+        </valueSetDefinition>
+    </valueSet>
+</CustomField>

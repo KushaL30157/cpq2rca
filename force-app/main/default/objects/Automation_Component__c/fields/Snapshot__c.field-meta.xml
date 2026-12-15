@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Snapshot__c</fullName>
+    <description>The window this component belongs to.</description>
+    <label>Snapshot</label>
+    <referenceTo>Automation_Snapshot__c</referenceTo>
+    <relationshipLabel>Automation Components</relationshipLabel>
+    <relationshipName>Automation_Components</relationshipName>
+    <relationshipOrder>0</relationshipOrder>
+    <reparentableMasterDetail>false</reparentableMasterDetail>
+    <trackTrending>false</trackTrending>
+    <type>MasterDetail</type>
+    <writeRequiresMasterRead>false</writeRequiresMasterRead>
+</CustomField>
