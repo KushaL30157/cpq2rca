@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">
     <classAccesses><apexClass>MigrationConsoleController</apexClass><enabled>true</enabled></classAccesses>
+    <classAccesses><apexClass>ProductMigrationController</apexClass><enabled>true</enabled></classAccesses>
     <classAccesses><apexClass>MigrationDispatchQueueable</apexClass><enabled>true</enabled></classAccesses>
     <classAccesses><apexClass>MigrationRepriceQueueable</apexClass><enabled>true</enabled></classAccesses>
     <classAccesses><apexClass>ContractMigrationController</apexClass><enabled>true</enabled></classAccesses>
@@ -15,6 +16,33 @@
     <hasActivationRequired>false</hasActivationRequired>
     <label>Migration Console User</label>
     <!-- CPQ: read the fields the console lists and the eligibility check uses -->
+    <fieldPermissions><editable>true</editable><field>Migration_Job__c.CPQ_Product__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Job__c.RCA_Product__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Job__c.Outcome__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Job__c.Runtime_Ready__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Job__c.Pending_Dependencies__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Batch__c.Configuration__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Batch__c.Preview_Batch__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Batch__c.Preview_Hash__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Batch__c.Product_Migrated_Count__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Batch__c.Product_Reused_Count__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Batch__c.Product_Skipped_Count__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Batch__c.Product_Partial_Count__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Batch__c.Product_Runtime_Ready_Count__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Batch__c.Preview_Blocker_Count__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Batch__c.Preview_Warning_Count__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Product2.Migration_Test_Case__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Product2.Legacy_CPQ_Product__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Product2.SBQQ__SubscriptionType__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Record_Map__c.Source_Object__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Record_Map__c.Source_Id__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Record_Map__c.Target_Object__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Record_Map__c.Target_Id__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Record_Map__c.Unique_Key__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Record_Map__c.Mapping_Key__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Record_Map__c.Action__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Record_Map__c.Migration_Batch__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Record_Map__c.Migration_Job__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>SBQQ__Quote__c.SBQQ__Type__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>SBQQ__Quote__c.Migration_Test_Case__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>Contract.Migration_Test_Case__c</field><readable>true</readable></fieldPermissions>
@@ -174,6 +202,7 @@
     <fieldPermissions><editable>false</editable><field>Automation_Execution_Journal__c.Step__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>Migration_Batch__c.Automation_Snapshot__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>Migration_Batch__c.Automation_Error__c</field><readable>true</readable></fieldPermissions>
+    <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Migration_Record_Map__c</object><viewAllRecords>true</viewAllRecords></objectPermissions>
     <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Account</object><viewAllRecords>false</viewAllRecords></objectPermissions>
     <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Opportunity</object><viewAllRecords>false</viewAllRecords></objectPermissions>
     <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Order</object><viewAllRecords>false</viewAllRecords></objectPermissions>
@@ -183,6 +212,9 @@
     <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>SBQQ__QuoteLineGroup__c</object><viewAllRecords>false</viewAllRecords></objectPermissions>
     <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>SBQQ__Dimension__c</object><viewAllRecords>false</viewAllRecords></objectPermissions>
     <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Contract</object><viewAllRecords>false</viewAllRecords></objectPermissions>
+    <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Product2</object><viewAllRecords>false</viewAllRecords></objectPermissions>
+    <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Pricebook2</object><viewAllRecords>false</viewAllRecords></objectPermissions>
+    <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>ProductCatalog</object><viewAllRecords>false</viewAllRecords></objectPermissions>
     <objectPermissions><allowCreate>true</allowCreate><allowDelete>true</allowDelete><allowEdit>true</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Migration_Batch__c</object><viewAllRecords>false</viewAllRecords></objectPermissions>
     <objectPermissions><allowCreate>true</allowCreate><allowDelete>true</allowDelete><allowEdit>true</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Migration_Job__c</object><viewAllRecords>false</viewAllRecords></objectPermissions>
     <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Migration_Field_Mapping__c</object><viewAllRecords>true</viewAllRecords></objectPermissions>

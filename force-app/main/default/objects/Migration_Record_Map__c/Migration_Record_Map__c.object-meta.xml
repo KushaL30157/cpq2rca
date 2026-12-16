@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">
+    <deploymentStatus>Deployed</deploymentStatus>
+    <description>Source to target mappings and the history of catalog changes made by product migration.</description>
+    <enableBulkApi>true</enableBulkApi>
+    <enableReports>true</enableReports>
+    <externalSharingModel>Private</externalSharingModel>
+    <label>Migration Record Map</label>
+    <nameField>
+        <displayFormat>MRM-{000000}</displayFormat>
+        <label>Migration Record Map Number</label>
+        <type>AutoNumber</type>
+    </nameField>
+    <pluralLabel>Migration Record Maps</pluralLabel>
+    <sharingModel>Private</sharingModel>
+</CustomObject>

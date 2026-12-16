@@ -257,7 +257,7 @@ def test_every_written_field_is_in_the_catalog(seen):
 
 def test_every_catalog_row_is_written_by_the_code(seen):
     expected = {f for f in _catalog_fields() if f not in NOT_OBSERVED and f not in LOADER_FIELDS
-                and (f[0], f[1]) not in LOADER_ONLY}
+                and (f[0], f[1]) not in LOADER_ONLY and f[0] != "product"}  # product fixtures live in test_products.py
     unused = sorted(expected - seen.fields)
     assert not unused, f"Catalog rows no fixture writes (stale row, or add it to NOT_OBSERVED with a reason): {unused}"
 
@@ -277,7 +277,7 @@ def test_loader_only_fields_are_still_in_the_loader_code():
 
 def test_quote_partition_comes_first_with_quote_and_quote_line_tabs():
     body = catalog.as_json()
-    assert [p["key"] for p in body["partitions"]] == ["quote", "contract"]
+    assert [p["key"] for p in body["partitions"]] == ["quote", "contract", "product"]
     quote = body["partitions"][0]
     assert quote["endpoint"] == "/v1/migrations"
     assert [o["targetObject"] for o in quote["objects"]][:2] == ["Quote", "QuoteLineItem"]

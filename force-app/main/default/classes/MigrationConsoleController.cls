@@ -264,20 +264,29 @@ public with sharing class MigrationConsoleController {
                           Submitted_At__c, Completed_At__c, Service_Request_Id__c, Dispatch_Response__c,
                           Reprice_Status__c, Reprice_Started_At__c, Reprice_Completed_At__c, Repriced_Jobs__c, Reprice_Failed_Jobs__c
                    FROM Migration_Batch__c WHERE Id = :batchId];
+        if (ProductMigrationController.isProductBatch(s.batch.Type__c)) {
+            throw error('Open this batch from the Products tab.');
+        }
         s.jobs = [SELECT Id, Name, CPQ_Quote__c, CPQ_Quote__r.Name, CPQ_Quote__r.Migration_Test_Case__c, Status__c, Error_Code__c, Error_Message__c,
                          RCA_Quote__c, Attempt__c, Migrated_Line_Count__c, Reprice_Status__c, Reprice_Error__c, Repriced_At__c
-                  FROM Migration_Job__c WHERE Migration_Batch__c = :batchId ORDER BY Name];
+                  FROM Migration_Job__c WHERE Migration_Batch__c = :batchId
+                  AND (Source_Type__c = 'Quote' OR Source_Type__c = null) ORDER BY Name];
         return s;
     }
 
     /** Moves the failed jobs of a batch into a new batch (same job records) and dispatches it. Returns the new batch Id. */
     @AuraEnabled
     public static Id retryFailed(Id batchId) {
-        if ([SELECT Type__c FROM Migration_Batch__c WHERE Id = :batchId].Type__c == ContractMigrationController.BATCH_TYPE) {
+        String batchType = [SELECT Type__c FROM Migration_Batch__c WHERE Id = :batchId].Type__c;
+        if (ProductMigrationController.isProductBatch(batchType)) {
+            throw error('Retry this batch from the Products tab.');
+        }
+        if (batchType == ContractMigrationController.BATCH_TYPE) {
             throw error('This is a contract migration batch; retry it from the Contracts tab.');
         }
         List<Migration_Job__c> failed = [SELECT Id, Attempt__c FROM Migration_Job__c
-                                         WHERE Migration_Batch__c = :batchId AND Status__c = 'Failed'];
+                                         WHERE Migration_Batch__c = :batchId AND Status__c = 'Failed'
+                                         AND (Source_Type__c = 'Quote' OR Source_Type__c = null)];
         if (failed.isEmpty()) { throw error('This batch has no failed jobs to retry.'); }
 
         Migration_Batch__c batch = new Migration_Batch__c(Type__c = 'Migration', Status__c = 'Draft', Requested_By__c = UserInfo.getUserId());

@@ -1,6 +1,6 @@
 <template>
-    <div class="slds-box slds-theme_default">
-        <h2 class="slds-text-heading_small slds-m-bottom_x-small">Add mapping: {sourceObject} → {targetObject}</h2>
+    <div class="editor">
+        <h2 class="editor-title">Add mapping: {sourceObject} → {targetObject}</h2>
         <p class="slds-text-body_small slds-text-color_weak slds-m-bottom_small">
             Only RCA fields that the built-in mapping does not write are offered. The migration service checks that the
             field exists, that the integration user can create and edit it, and that the types are compatible. A field
@@ -43,7 +43,7 @@
             </div>
 
             <template lwc:if={issues.length}>
-                <div class="slds-notify slds-notify_alert slds-alert_error slds-m-top_small" role="alert" style="display:block;text-align:left">
+                <div class="slds-notify slds-notify_alert slds-alert_error slds-m-top_small" role="alert">
                     <ul class="slds-list_dotted">
                         <template for:each={issues} for:item="i">
                             <li key={i.key}><strong>{i.rule}</strong>: {i.message}</li>

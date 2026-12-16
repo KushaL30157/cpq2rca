@@ -157,6 +157,10 @@ Details are in [Phase 41 §21](phases/Phase-41-Automation-Control-Design.md).
 - **Pricing regression:** `scripts/phase33/regression.py` on 27 quotes and 1 order found 0 differences between
   automation on and off.
 
+### Phase 43h product migration (16 December 2026)
+
+The partner price book, interrupted Bulk job recovery, and TP-01 quote migration and repricing passed in `cpq2rca`. The product index was still building, so interactive configurator acceptance remains pending. [Phase 43h results](phases/Phase-43-Product-Migration-D1.md#21-phase-43g-deployment-and-43h-acceptance)
+
 ## How to demonstrate
 
 **Order matters.** Migrate the contracts before the quotes. If you migrate TQ-05 to TQ-07 before their base

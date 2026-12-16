@@ -1,0 +1,28 @@
+/* Add mapping form: presentation only. Shared look in c/migrationTheme (Renewal workspace style). */
+@import 'c/migrationTheme';
+
+:host {
+    background: transparent;
+}
+
+.editor {
+    padding: 1.1rem 1.15rem 1.2rem;
+    border-radius: var(--rd-radius-lg);
+    background: var(--rd-surface);
+    border: 1px solid var(--rd-border-light);
+    box-shadow: var(--rd-shadow);
+}
+
+.editor-title {
+    margin: 0 0 0.3rem;
+    font-size: 1.02rem;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    color: var(--rd-text);
+}
+
+.editor .slds-notify {
+    display: block;
+    text-align: left;
+    border-radius: var(--rd-radius-sm);
+}

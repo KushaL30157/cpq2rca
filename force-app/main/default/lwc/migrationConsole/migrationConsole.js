@@ -27,10 +27,10 @@ const REPRICE_WAIT_POLLS = 24;   // stop waiting for a reprice that never starts
 
 // Phase 40 (D-163): every quote is in exactly one status tab besides All, from its job's two statuses
 const STATUS_TABS = [
-    { value: 'pending', label: 'Pending' },
-    { value: 'success', label: 'Successful' },
-    { value: 'failed', label: 'Failed' },
-    { value: 'all', label: 'All' }
+    { value: 'all', label: 'All quotes', note: 'Matching the filters' },
+    { value: 'pending', label: 'Pending', note: 'Still to migrate or reprice' },
+    { value: 'success', label: 'Successful', note: 'Migrated and repriced' },
+    { value: 'failed', label: 'Failed', note: 'Need a retry' }
 ];
 function statusTabOf(q) {
     if (q.migrationStatus === 'Failed' || q.repriceStatus === 'Failed') {
@@ -52,7 +52,7 @@ const QUOTE_COLUMNS = [
     { label: 'Lines', fieldName: 'lineCount', type: 'number' },
     { label: 'Migration Status', fieldName: 'migrationStatus' },
     { label: 'Reprice Status', fieldName: 'repriceStatus' },
-    { label: 'RCA Quote', fieldName: 'rcaUrl', type: 'url', typeAttributes: { label: { fieldName: 'rcaQuoteName' }, target: '_blank' } }
+    { label: 'RCA Quote', fieldName: 'rcaUrl', type: 'url', typeAttributes: { label: { fieldName: 'rcaLabel' }, target: '_blank' } }
 ];
 
 const JOB_COLUMNS = [
@@ -72,17 +72,110 @@ const NO_ACCOUNT = '(No account)';
 const IN_PROGRESS = ['Queued', 'Extracting', 'Validating', 'Transforming', 'Loading'];
 const accountKey = (q) => q.accountName || NO_ACCOUNT;
 
-// header badges of one account section: how its migration is going, from the rows already loaded
-function statusBadges(rows) {
-    const count = (test) => rows.filter(test).length;
-    return [
-        { key: 'ok', label: 'Succeeded', css: 'slds-theme_success', n: count((q) => q.migrationStatus === 'Succeeded') },
-        { key: 'ko', label: 'Failed', css: 'slds-theme_error', n: count((q) => q.migrationStatus === 'Failed') },
-        { key: 'run', label: 'In progress', css: 'slds-theme_warning', n: count((q) => IN_PROGRESS.includes(q.migrationStatus)) },
-        { key: 'none', label: 'Not migrated', css: '', n: count((q) => !q.migrationStatus) },
-        { key: 'rp', label: 'Repriced', css: 'slds-badge_inverse', n: count((q) => q.repriceStatus === 'Succeeded') },
-        { key: 'rpko', label: 'Reprice failed', css: 'slds-theme_error', n: count((q) => q.repriceStatus === 'Failed') }
-    ].filter((b) => b.n > 0).map((b) => ({ ...b, text: b.label + ' ' + b.n, css: 'slds-m-left_xx-small ' + b.css }));
+// status counts shown as coloured pills on a collapsed account card
+function failedCount(rows) {
+    return rows.filter((q) => q.migrationStatus === 'Failed' || q.repriceStatus === 'Failed').length;
+}
+
+function passedCount(rows) {
+    return rows.filter((q) => q.statusTab === 'success').length;
+}
+
+// batch status as a pill (dot + label), the Renewal workspace status style
+function batchBadge(status) {
+    if (status === 'Completed') {
+        return 'mc-pill mc-pill--success';
+    }
+    if (status === 'Completed With Errors' || status === 'Skipped') {
+        return 'mc-pill mc-pill--warn';
+    }
+    if (status === 'Dispatch Failed') {
+        return 'mc-pill mc-pill--error';
+    }
+    return 'mc-pill';
+}
+
+// UI only: tile tone of each status tab (colour + icon in c/migrationTheme)
+const TAB_TONE = { all: 'all', pending: 'pending', success: 'success', failed: 'failed' };
+
+// Console views retain their own selection and batch state.
+const VIEWS = [
+    { value: 'quotes', label: 'Quotes' },
+    { value: 'contracts', label: 'Contracts' },
+    { value: 'products', label: 'Products' }
+];
+
+// UI only: "2 of 4 done" beside the quote count of an account card
+function doneSummary(rows) {
+    return ' · ' + rows.filter((q) => q.statusTab === 'success').length + ' of ' + rows.length + ' done';
+}
+
+// UI only: failed jobs grouped by their error code, for the failure insights card
+function failureGroups(jobs) {
+    const groups = new Map();
+    (jobs || []).forEach((j) => {
+        let code;
+        let msg;
+        if (j.Status__c === 'Failed') {
+            code = j.Error_Code__c || 'UNKNOWN_ERROR';
+            msg = j.Error_Message__c;
+        } else if (j.Reprice_Status__c === 'Failed') {
+            code = 'REPRICE_FAILED';
+            msg = j.Reprice_Error__c;
+        } else {
+            return;
+        }
+        if (!groups.has(code)) {
+            groups.set(code, { code, count: 0, message: msg, quotes: [] });
+        }
+        const g = groups.get(code);
+        g.count += 1;
+        g.message = g.message || msg;
+        g.quotes.push(j.cpqQuoteName);
+    });
+    return [...groups.values()].sort((x, y) => y.count - x.count).map((g) => ({
+        ...g,
+        key: g.code,
+        countLabel: g.count + ' ×',
+        message: g.message || 'No message from the migration service.',
+        quotesText: g.quotes.slice(0, 4).join(', ') + (g.quotes.length > 4 ? ' and ' + (g.quotes.length - 4) + ' more' : '')
+    }));
+}
+
+// UI only: where the jobs of a batch are, stage by stage (Queued ... Loading, Migrated, Repriced)
+const PIPE_STAGES = ['Queued', 'Extracting', 'Validating', 'Transforming', 'Loading'];
+function batchPipeline(jobs, isReprice) {
+    const list = (jobs || []).filter((j) => j.Status__c !== 'Failed' && j.Status__c !== 'Dispatch Failed');
+    const rank = (j) => {
+        const i = PIPE_STAGES.indexOf(j.Status__c);
+        if (i > -1) {
+            return i;
+        }
+        if (j.Status__c === 'Succeeded') {
+            return j.Reprice_Status__c === 'Succeeded' ? 6 : 5;
+        }
+        return 0;
+    };
+    const labels = isReprice ? ['Migrated', 'Repriced'] : [...PIPE_STAGES, 'Migrated', 'Repriced'];
+    const offset = isReprice ? 5 : 0;
+    return labels.map((label, k) => {
+        const i = k + offset;
+        const here = list.filter((j) => rank(j) === i).length;
+        const passed = list.length > 0 && list.every((j) => rank(j) > i);
+        let state = 'todo';
+        if (i === 6 ? here === list.length && list.length > 0 : passed) {
+            state = 'done';
+        } else if (here > 0) {
+            state = 'now';
+        }
+        return { key: label, label, count: here, showCount: here > 0, css: 'bp-step bp-step--' + state };
+    });
+}
+
+// UI only: up to two initials for the account avatar
+function initials(name) {
+    const words = (name || '').replace(/[()]/g, '').trim().split(/\s+/).filter(Boolean);
+    return ((words[0] || '?').charAt(0) + (words.length > 1 ? words[1].charAt(0) : '')).toUpperCase();
 }
 
 function seconds(from, to) {
@@ -108,7 +201,17 @@ export default class MigrationConsole extends LightningElement {
     quotes = [];
     selectedIds = [];
     selectedByAccount = {};    // account key -> selected quote Ids of that section (Phase 40)
-    collapsedKeys = {};        // account key -> true when its section is collapsed; all open on load
+    openKeys = {};             // account key -> true/false once toggled; sections start collapsed (a lone account opens)
+    showJobs = false;          // UI only: batch job table is hidden until asked for
+    activeView = 'quotes';
+    contractsOpened = false;
+    productsOpened = false;
+    searchTerm = '';           // UI only: search box over the loaded quotes
+    nowTick = 0;               // UI only: 1 s clock for the live batch mode (elapsed time, countdown)
+    lastPollAt = 0;            // UI only: when the last status poll started
+    uiTicker;                  // UI only: the 1 s clock
+    justFinished = false;      // UI only: the hero shows a check for a few seconds after a batch finishes
+    wasLive = false;
     accountId = null;          // Account lookup: null = every account
     quoteStatus = '';          // Phase 40 (D-164): CPQ quote status (SBQQ__Status__c); '' = all
     quoteStatusOptions = [{ label: 'All', value: '' }];
@@ -145,6 +248,7 @@ export default class MigrationConsole extends LightningElement {
                 ...q,
                 url: '/' + q.id,
                 rcaUrl: q.rcaQuoteId ? '/' + q.rcaQuoteId : null,
+                rcaLabel: q.rcaQuoteNumber || q.rcaQuoteName,
                 statusTab: statusTabOf(q)
             }));
         } else if (result.error) {
@@ -165,25 +269,85 @@ export default class MigrationConsole extends LightningElement {
     }
 
     get batchTitle() {
-        return (this.isReprice ? 'Reprice batch ' : 'Batch ') + this.batch.Name;
+        return (this.isReprice ? 'Reprice batch ' : 'Migration batch ') + this.batch.Name;
+    }
+
+    get batchStatusLabel() {
+        return this.isReprice ? (this.batch.Reprice_Status__c || 'Waiting') : this.batch.Status__c;
+    }
+
+    get batchStatusClass() {
+        return batchBadge(this.isReprice ? this.batch.Reprice_Status__c : this.batch.Status__c);
+    }
+
+    // metric tiles of the batch panel
+    get batchMetrics() {
+        const b = this.batch;
+        if (this.isReprice) {
+            return [
+                { id: 'total', tone: 'jobs', label: 'Quotes', value: b.Total_Jobs__c || 0 },
+                { id: 'repriced', tone: 'repriced', label: 'Repriced', value: b.Repriced_Jobs__c || 0 },
+                { id: 'failed', tone: 'failed', label: 'Reprice failed', value: b.Reprice_Failed_Jobs__c || 0 }
+            ];
+        }
+        return [
+            { id: 'total', tone: 'jobs', label: 'Jobs', value: b.Total_Jobs__c || 0 },
+            { id: 'succeeded', tone: 'success', label: 'Migrated', value: b.Succeeded_Jobs__c || 0 },
+            { id: 'repriced', tone: 'repriced', label: 'Repriced', value: b.Repriced_Jobs__c || 0 },
+            { id: 'failed', tone: 'failed', label: 'Failed', value: (b.Failed_Jobs__c || 0) + (b.Reprice_Failed_Jobs__c || 0) }
+        ];
     }
 
     get statusTabs() {
         return STATUS_TABS.map((t) => {
             const selected = t.value === this.statusTab;
+            const count = t.value === 'all' ? this.quotes.length : this.quotes.filter((q) => q.statusTab === t.value).length;
+            let css = 'mc-metric';
+            if (selected) {
+                css += ' mc-metric--on';
+            }
+            if (t.value === 'failed' && count > 0) {
+                css += ' mc-metric--alert';
+            }
             return {
                 ...t,
-                count: t.value === 'all' ? this.quotes.length : this.quotes.filter((q) => q.statusTab === t.value).length,
+                tone: TAB_TONE[t.value],
+                count,
                 selected,
                 ariaSelected: selected ? 'true' : 'false',
                 tabIndex: selected ? '0' : '-1',
-                css: 'status-tab' + (selected ? ' status-tab_selected' : '')
+                css
             };
         });
     }
 
+    // overview progress: quotes that are migrated and repriced, out of the quotes in the current filters
+    get overallProgress() {
+        if (!this.quotes.length) {
+            return 0;
+        }
+        return Math.round((this.quotes.filter((q) => q.statusTab === 'success').length / this.quotes.length) * 100);
+    }
+
+    get overallLabel() {
+        const done = this.quotes.filter((q) => q.statusTab === 'success').length;
+        return done + ' of ' + this.quotes.length + ' quotes in the current filters are done';
+    }
+
+    get listHeading() {
+        const tab = STATUS_TABS.find((t) => t.value === this.statusTab);
+        return (this.statusTab === 'all' ? 'All quotes' : tab.label + ' quotes') + ' by account';
+    }
+
     get visibleQuotes() {
-        return this.statusTab === 'all' ? this.quotes : this.quotes.filter((q) => q.statusTab === this.statusTab);
+        const byTab = this.statusTab === 'all' ? this.quotes : this.quotes.filter((q) => q.statusTab === this.statusTab);
+        const term = (this.searchTerm || '').trim().toLowerCase();
+        if (!term) {
+            return byTab;
+        }
+        // UI only: search box, matched in the browser on quote number, test case, account and RCA quote number
+        return byTab.filter((q) => [q.name, q.testCase, q.accountName, q.rcaLabel]
+            .some((v) => v && String(v).toLowerCase().includes(term)));
     }
 
     // one collapsible section per account, ordered by account name; quotes keep the Apex order inside
@@ -196,20 +360,28 @@ export default class MigrationConsole extends LightningElement {
             }
             byAccount.get(key).push(q);
         });
-        return [...byAccount.keys()].sort((a, b) => a.localeCompare(b)).map((key) => {
+        const keys = [...byAccount.keys()].sort((a, b) => a.localeCompare(b));
+        return keys.map((key) => {
             const rows = byAccount.get(key);
-            const open = !this.collapsedKeys[key];
+            // collapsed until opened, so a long list reads as one line per account; a lone account opens by itself
+            const open = key in this.openKeys ? this.openKeys[key] : keys.length === 1;
             const selected = this.selectedByAccount[key] || [];
+            const passed = passedCount(rows);
+            const failed = failedCount(rows);
             return {
                 key,
                 rows,
                 open,
                 ariaExpanded: open ? 'true' : 'false',
                 selected,
-                title: key + ' (' + rows.length + (rows.length === 1 ? ' quote)' : ' quotes)'),
+                count: rows.length + (rows.length === 1 ? ' quote' : ' quotes'),
                 selectedText: selected.length ? selected.length + ' selected' : '',
-                badges: statusBadges(rows),
-                sectionClass: 'slds-section' + (open ? ' slds-is-open' : ''),
+                passedText: passed ? passed + ' passed' : '',
+                failedText: failed ? failed + ' failed' : '',
+                toggleLabel: (open ? 'Collapse ' : 'Expand ') + key,
+                initials: initials(key),
+                summary: doneSummary(rows),
+                cardClass: 'mc-card' + (open ? ' mc-card--open' : ''),
                 icon: open ? 'utility:chevrondown' : 'utility:chevronright'
             };
         });
@@ -222,8 +394,8 @@ export default class MigrationConsole extends LightningElement {
     get quoteCount() {
         const groups = this.groups;
         const shown = groups.reduce((n, g) => n + g.rows.length, 0);
-        return shown + ' quotes in ' + groups.length + (groups.length === 1 ? ' account, ' : ' accounts, ')
-            + this.selectedIds.length + ' selected';
+        return shown + (shown === 1 ? ' quote in ' : ' quotes in ') + groups.length
+            + (groups.length === 1 ? ' account · ' : ' accounts · ') + this.selectedIds.length + ' selected';
     }
 
     get progress() {
@@ -299,17 +471,181 @@ export default class MigrationConsole extends LightningElement {
 
     handleToggleSection(event) {
         const key = event.currentTarget.dataset.key;
-        this.collapsedKeys = { ...this.collapsedKeys, [key]: !this.collapsedKeys[key] };
+        const open = this.groups.find((g) => g.key === key).open;
+        this.openKeys = { ...this.openKeys, [key]: !open };
+    }
+
+    // UI only: show or hide the job table of the batch panel
+    handleToggleJobs() {
+        this.showJobs = !this.showJobs;
+    }
+
+    get jobsExpanded() {
+        return this.showJobs ? 'true' : 'false';
+    }
+
+    get jobsToggleLabel() {
+        return (this.showJobs ? 'Hide' : 'Show') + ' job details (' + this.jobs.length + ')';
+    }
+
+    // ------------------------------------------------------------------ UI only: live batch mode
+    // A 1 s clock runs while a batch is being polled (busy): it ticks the elapsed time and the countdown to the next poll,
+    // and when the batch is done the hero shows a check for a few seconds. It never calls the server.
+    renderedCallback() {
+        if (this.busy && !this.uiTicker) {
+            this.wasLive = true;
+            this.nowTick = Date.now();
+            // eslint-disable-next-line @lwc/lwc/no-async-operation
+            this.uiTicker = setInterval(() => this.tick(), 1000);
+        }
+    }
+
+    tick() {
+        this.nowTick = Date.now();
+        if (!this.busy) {
+            this.stopUiTicker();
+            if (this.wasLive) {
+                this.wasLive = false;
+                this.justFinished = true;
+                // eslint-disable-next-line @lwc/lwc/no-async-operation
+                setTimeout(() => { this.justFinished = false; }, 4000);
+            }
+        }
+    }
+
+    stopUiTicker() {
+        if (this.uiTicker) {
+            clearInterval(this.uiTicker);
+            this.uiTicker = null;
+        }
+    }
+
+    get isLive() {
+        return this.busy && this.hasBatch;
+    }
+
+    get heroClass() {
+        return 'mc-hero' + (this.isLive ? ' mc-hero--live' : '') + (this.justFinished ? ' mc-hero--done' : '');
+    }
+
+    get nextPollIn() {
+        if (!this.lastPollAt) {
+            return POLL_MS / 1000;
+        }
+        return Math.max(0, Math.ceil((POLL_MS - ((this.nowTick || Date.now()) - this.lastPollAt)) / 1000));
+    }
+
+    get liveLabel() {
+        const n = this.nextPollIn;
+        return n > 0 ? 'Live · next refresh in ' + n + 's' : 'Live · refreshing…';
+    }
+
+    get liveBarPercent() {
+        return 100 * Math.max(0, Math.min(1, this.nextPollIn / (POLL_MS / 1000)));
+    }
+
+    // the timings read the clock, so they tick every second while live
+    get liveTimings() {
+        // eslint-disable-next-line no-unused-expressions
+        this.nowTick;
+        return this.timings;
+    }
+
+    get batchSteps() {
+        return batchPipeline(this.jobs, this.isReprice);
+    }
+
+    // ------------------------------------------------------------------ UI only: failure insights
+    get failureGroups() {
+        return failureGroups(this.jobs);
+    }
+
+    // the Retry button sits in the insights card when there is one, else in the batch header
+    get showHeaderRetry() {
+        return this.canRetry && !this.hasFailures;
+    }
+
+    get hasFailures() {
+        return this.failureGroups.length > 0;
+    }
+
+    get failureTotal() {
+        const n = this.failureGroups.reduce((s, g) => s + g.count, 0);
+        const kinds = this.failureGroups.length;
+        return n + (n === 1 ? ' quote failed' : ' quotes failed') + ' · ' + kinds + (kinds === 1 ? ' reason' : ' reasons');
+    }
+
+    // ------------------------------------------------------------------ UI only: selection tray
+    get hasSelection() {
+        return this.selectedIds.length > 0;
+    }
+
+    get trayText() {
+        const n = this.selectedIds.length;
+        const accounts = Object.values(this.selectedByAccount).filter((ids) => ids && ids.length).length;
+        return n + (n === 1 ? ' quote' : ' quotes') + ' selected across ' + accounts + (accounts === 1 ? ' account' : ' accounts');
+    }
+
+    handleClearSelection() {
+        this.clearSelection();
+    }
+
+    // ------------------------------------------------------------------ UI only: search
+    handleSearch(event) {
+        this.searchTerm = event.target.value;
+    }
+
+    get hasSearch() {
+        return !!(this.searchTerm || '').trim();
+    }
+
+    handleClearSearch() {
+        this.searchTerm = '';
+    }
+
+    // UI only: view switch in the header.
+    get views() {
+        return VIEWS.map((v) => {
+            const on = v.value === this.activeView;
+            return {
+                ...v,
+                ariaSelected: on ? 'true' : 'false',
+                css: 'mc-switch__btn' + (on ? ' mc-switch__btn--on' : '')
+            };
+        });
+    }
+
+    get quotesViewClass() {
+        return this.activeView === 'quotes' ? '' : 'slds-hide';
+    }
+
+    get contractsViewClass() {
+        return this.activeView === 'contracts' ? '' : 'slds-hide';
+    }
+
+    get productsViewClass() {
+        return this.activeView === 'products' ? '' : 'slds-hide';
+    }
+
+    handleView(event) {
+        this.activeView = event.currentTarget.dataset.view;
+        if (this.activeView === 'contracts') {
+            this.contractsOpened = true;
+        } else if (this.activeView === 'products') {
+            this.productsOpened = true;
+        }
     }
 
     handleExpandAll() {
-        this.collapsedKeys = {};
+        const all = {};
+        this.groups.forEach((g) => { all[g.key] = true; });
+        this.openKeys = all;
     }
 
     handleCollapseAll() {
-        const all = {};
-        this.groups.forEach((g) => { all[g.key] = true; });
-        this.collapsedKeys = all;
+        const none = {};
+        this.groups.forEach((g) => { none[g.key] = false; });
+        this.openKeys = none;
     }
 
     handleTestCasesOnly(event) {
@@ -391,7 +727,7 @@ export default class MigrationConsole extends LightningElement {
 
     // Phase 36: the CPQ -> RCA field mapping, per migration and object (read-only)
     handleReviewMapping() {
-        MappingReviewModal.open({ size: 'full', description: 'CPQ to RCA field mapping' });
+        MappingReviewModal.open({ size: 'full', label: 'Review mapping', description: 'CPQ to RCA field mapping' });
     }
 
     handleRefresh() {
@@ -407,6 +743,7 @@ export default class MigrationConsole extends LightningElement {
     }
 
     async poll(batchId) {
+        this.lastPollAt = Date.now();   // UI only: drives the "next refresh in" countdown
         try {
             const status = await getBatchStatus({ batchId });
             this.batch = status.batch;
@@ -452,6 +789,7 @@ export default class MigrationConsole extends LightningElement {
 
     disconnectedCallback() {
         this.stopPolling();
+        this.stopUiTicker();
     }
 
     toastError(error) {

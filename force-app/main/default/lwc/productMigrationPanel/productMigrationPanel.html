@@ -1,0 +1,351 @@
+<template>
+    <div class="mc-view">
+        <template lwc:if={hasError}>
+            <div class="mc-alert mc-alert--error" role="alert">
+                <span class="mc-alert__icon" aria-hidden="true"><span class="ico" style="--ico: var(--i-x-circle)"></span></span>
+                <p class="mc-alert__text">{error}</p>
+            </div>
+        </template>
+
+        <!-- 1. Setup: what moves, and where it lands -->
+        <section class="mc-panel" aria-label="Configure product migration">
+            <div class="mc-panel__head">
+                <span class="mc-panel__icon" aria-hidden="true"><span class="ico" style="--ico: var(--i-package)"></span></span>
+                <div class="mc-panel__titles">
+                    <h2 class="mc-panel__title">Product migration setup</h2>
+                    <p class="mc-panel__sub">Choose what moves to Revenue Cloud and the catalog it lands in.</p>
+                </div>
+            </div>
+
+            <div class="pm-setup">
+                <!-- source side -->
+                <div class="pm-card pm-card--src">
+                    <p class="pm-card__eyebrow">From CPQ</p>
+
+                    <div class="pm-field">
+                        <span class="pm-label">Product migration strategy</span>
+                        <div class="pm-static">
+                            <span class="pm-static__value">Create new RCA Product2 records</span>
+                            <span class="pm-static__note">Enabling existing CPQ Product2 records is planned for a later phase.</span>
+                        </div>
+                    </div>
+
+                    <div class="pm-field">
+                        <span class="pm-label" id="pm-structures">Product structures</span>
+                        <div class="pm-tiles" role="group" aria-labelledby="pm-structures">
+                            <template for:each={structureTiles} for:item="t">
+                                <button key={t.value} type="button" class={t.css} aria-pressed={t.pressed} data-value={t.value}
+                                    onclick={handleStructureTile}>
+                                    <span class="pm-tile__check" aria-hidden="true"><span class="ico" style="--ico: var(--i-b-check)"></span></span>
+                                    <span class="pm-tile__art" aria-hidden="true">
+                                        <template lwc:if={t.isBundle}>
+                                        <svg class="pm-art pm-art--bundle" viewBox="0 0 120 32" focusable="false"><path class="pm-art__branch pm-art__branch--src" d="M18 12 V16 M7 20 V16 H29 V20 M18 16 V20"></path><g class="pm-cube pm-cube--src pm-cube--parent"><polygon class="pm-cube__top" points="18,2 23,4.5 18,7 13,4.5"></polygon><polygon class="pm-cube__left" points="13,4.5 18,7 18,12 13,9.5"></polygon><polygon class="pm-cube__right" points="18,7 23,4.5 23,9.5 18,12"></polygon></g><g class="pm-cube pm-cube--src pm-cube--child pm-cube--c1"><polygon class="pm-cube__top" points="7,20.5 11,22.5 7,24.5 3,22.5"></polygon><polygon class="pm-cube__left" points="3,22.5 7,24.5 7,28.5 3,26.5"></polygon><polygon class="pm-cube__right" points="7,24.5 11,22.5 11,26.5 7,28.5"></polygon></g><g class="pm-cube pm-cube--src pm-cube--child pm-cube--c2"><polygon class="pm-cube__top" points="18,20.5 22,22.5 18,24.5 14,22.5"></polygon><polygon class="pm-cube__left" points="14,22.5 18,24.5 18,28.5 14,26.5"></polygon><polygon class="pm-cube__right" points="18,24.5 22,22.5 22,26.5 18,28.5"></polygon></g><g class="pm-cube pm-cube--src pm-cube--child pm-cube--c3"><polygon class="pm-cube__top" points="29,20.5 33,22.5 29,24.5 25,22.5"></polygon><polygon class="pm-cube__left" points="25,22.5 29,24.5 29,28.5 25,26.5"></polygon><polygon class="pm-cube__right" points="29,24.5 33,22.5 33,26.5 29,28.5"></polygon></g><line class="pm-art__wire" x1="44" y1="16" x2="74" y2="16"></line><polyline class="pm-art__head" points="70,12 74,16 70,20"></polyline><path class="pm-art__branch pm-art__branch--dst" d="M102 12 V16 M91 20 V16 H113 V20 M102 16 V20"></path><g class="pm-cube pm-cube--dst pm-cube--parent"><polygon class="pm-cube__top" points="102,2 107,4.5 102,7 97,4.5"></polygon><polygon class="pm-cube__left" points="97,4.5 102,7 102,12 97,9.5"></polygon><polygon class="pm-cube__right" points="102,7 107,4.5 107,9.5 102,12"></polygon></g><g class="pm-cube pm-cube--dst pm-cube--child pm-cube--c1"><polygon class="pm-cube__top" points="91,20.5 95,22.5 91,24.5 87,22.5"></polygon><polygon class="pm-cube__left" points="87,22.5 91,24.5 91,28.5 87,26.5"></polygon><polygon class="pm-cube__right" points="91,24.5 95,22.5 95,26.5 91,28.5"></polygon></g><g class="pm-cube pm-cube--dst pm-cube--child pm-cube--c2"><polygon class="pm-cube__top" points="102,20.5 106,22.5 102,24.5 98,22.5"></polygon><polygon class="pm-cube__left" points="98,22.5 102,24.5 102,28.5 98,26.5"></polygon><polygon class="pm-cube__right" points="102,24.5 106,22.5 106,26.5 102,28.5"></polygon></g><g class="pm-cube pm-cube--dst pm-cube--child pm-cube--c3"><polygon class="pm-cube__top" points="113,20.5 117,22.5 113,24.5 109,22.5"></polygon><polygon class="pm-cube__left" points="109,22.5 113,24.5 113,28.5 109,26.5"></polygon><polygon class="pm-cube__right" points="113,24.5 117,22.5 117,26.5 113,28.5"></polygon></g></svg>
+                                        </template>
+                                        <template lwc:else>
+                                        <svg class="pm-art pm-art--standalone" viewBox="0 0 84 32" focusable="false"><g class="pm-cube pm-cube--src pm-cube--solo"><polygon class="pm-cube__top" points="14,6 24,11 14,16 4,11"></polygon><polygon class="pm-cube__left" points="4,11 14,16 14,26 4,21"></polygon><polygon class="pm-cube__right" points="14,16 24,11 24,21 14,26"></polygon></g><line class="pm-art__wire" x1="32" y1="16" x2="52" y2="16"></line><polyline class="pm-art__head" points="48,12 52,16 48,20"></polyline><g class="pm-cube pm-cube--dst pm-cube--solo"><polygon class="pm-cube__top" points="70,6 80,11 70,16 60,11"></polygon><polygon class="pm-cube__left" points="60,11 70,16 70,26 60,21"></polygon><polygon class="pm-cube__right" points="70,16 80,11 80,21 70,26"></polygon></g></svg>
+                                        </template>
+                                    </span>
+                                    <span class="pm-tile__label">{t.label}</span>
+                                </button>
+                            </template>
+                        </div>
+                        <template lwc:if={noStructures}>
+                            <p class="pm-hint pm-hint--warn">Choose at least one structure.</p>
+                        </template>
+                        <template lwc:else>
+                            <p class="pm-hint">The product list below shows only the chosen structures.</p>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- flow between the two cards -->
+                <div class="pm-flow" aria-hidden="true">
+                    <span class="pm-flow__track"></span>
+                    <span class="pm-flow__dot"></span>
+                    <span class="pm-flow__dot pm-flow__dot--2"></span>
+                    <span class="pm-flow__head"></span>
+                </div>
+
+                <!-- target side -->
+                <div class="pm-card pm-card--dst">
+                    <p class="pm-card__eyebrow pm-card__eyebrow--dst">Into Revenue Cloud</p>
+
+                    <div class="pm-field">
+                        <span class="pm-label" id="pm-catalog">Catalog strategy</span>
+                        <div class="mc-switch pm-switch" role="tablist" aria-labelledby="pm-catalog">
+                            <template for:each={catalogTabs} for:item="t">
+                                <button key={t.value} type="button" role="tab" class={t.css} aria-selected={t.selected}
+                                    data-value={t.value} onclick={handleCatalogMode}>{t.label}</button>
+                            </template>
+                        </div>
+                    </div>
+
+                    <template lwc:if={createCatalog}>
+                        <div class="pm-field pm-create">
+                            <lightning-input label="New Sales catalog name" value={catalogName} onchange={handleCatalogName}
+                                onkeydown={handleCatalogKey} maxlength="255" placeholder="Name of the new Sales catalog"></lightning-input>
+                            <template lwc:if={showCatalogActions}>
+                                <div class="pm-create__actions">
+                                    <button type="button" class="mc-btn mc-btn--quiet" onclick={handleCatalogCancel}
+                                        disabled={creatingCatalog}>Cancel</button>
+                                    <button type="button" class="mc-btn mc-btn--primary" onclick={handleCatalogCreate}
+                                        disabled={createCatalogDisabled}>
+                                        <template lwc:if={creatingCatalog}><span class="pm-spin" aria-hidden="true"></span>Creating…</template>
+                                        <template lwc:else>Create</template>
+                                    </button>
+                                </div>
+                            </template>
+                            <template lwc:if={catalogError}>
+                                <p class="pm-hint pm-hint--warn" role="alert">{catalogError}</p>
+                            </template>
+                            <template lwc:else>
+                                <p class="pm-hint">The catalog is created now and becomes the selected target.</p>
+                            </template>
+                        </div>
+                    </template>
+                    <template lwc:else>
+                        <div class="pm-field">
+                            <lightning-combobox label="Existing Sales catalog" options={catalogs} value={catalogId}
+                                onchange={handleCatalog} required></lightning-combobox>
+                        </div>
+                    </template>
+
+                    <div class="pm-field">
+                        <lightning-input label="RCA product code prefix" value={prefix} onchange={handlePrefix} maxlength="255"
+                            placeholder="Optional"></lightning-input>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. Products -->
+        <section class="mc-panel" aria-label="CPQ products">
+            <div class="mc-panel__head">
+                <span class="mc-panel__icon mc-panel__icon--violet" aria-hidden="true"><span class="ico" style="--ico: var(--i-tree-structure)"></span></span>
+                <div class="mc-panel__titles">
+                    <h2 class="mc-panel__title">CPQ products</h2>
+                    <p class="mc-panel__sub" aria-live="polite">{productCountText} · bundle dependencies are included automatically</p>
+                </div>
+                <div class="mc-panel__actions">
+                    <label class="mc-search">
+                        <span class="ico mc-search__ico" aria-hidden="true"></span>
+                        <input type="search" class="mc-search__input" placeholder="Search name, code or test case"
+                            aria-label="Search CPQ products" value={search} oninput={handleSearchText} onkeydown={handleSearchKey} />
+                        <template lwc:if={hasSearch}>
+                            <button type="button" class="mc-search__clear" aria-label="Clear search" onclick={handleClearSearch}>×</button>
+                        </template>
+                    </label>
+                    <label class="pm-check">
+                        <input type="checkbox" class="pm-check__input" checked={allMatchesSelected} disabled={selectAllDisabled}
+                            onchange={handleSelectAll} />
+                        <span class={selectAllBoxCss} aria-hidden="true"></span>
+                        <span class="pm-check__label">{selectAllLabel}</span>
+                    </label>
+                    <label class="pm-toggle">
+                        <input type="checkbox" class="pm-toggle__input" checked={testOnly} onchange={handleTestFilter} />
+                        <span class="pm-toggle__track" aria-hidden="true"><span class="pm-toggle__knob"></span></span>
+                        <span class="pm-toggle__label">Test products only</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="mc-frame pm-products">
+                <template lwc:if={loadingProducts}><span class="pm-loadbar" aria-hidden="true"></span></template>
+                <c-migration-table key-field="Id" data={products} columns={productColumns} selected-rows={pageSelectedIds}
+                    onrowselection={handleRows} empty-message="No CPQ products match the search and filters."></c-migration-table>
+            </div>
+
+            <div class="pm-foot">
+                <span class="pm-foot__count">
+                    <strong>{selectionLabel}</strong>
+                    <template lwc:if={hasSelection}>
+                        <button type="button" class="pm-link" onclick={clearSelection}>Clear selection</button>
+                    </template>
+                </span>
+                <template lwc:if={hasMultiplePages}>
+                    <span class="pm-pager">
+                        <button type="button" class="mc-btn" onclick={previousProducts} disabled={previousDisabled}>Previous products</button>
+                        <button type="button" class="mc-btn" onclick={nextProducts} disabled={nextDisabled}>More products</button>
+                    </span>
+                </template>
+            </div>
+        </section>
+
+        <!-- 3. Price books -->
+        <section class="mc-panel" aria-label="Price book mappings">
+            <div class="mc-panel__head">
+                <span class="mc-panel__icon mc-panel__icon--green" aria-hidden="true"><span class="ico" style="--ico: var(--i-scroll)"></span></span>
+                <div class="mc-panel__titles">
+                    <h2 class="mc-panel__title">Price book mappings</h2>
+                    <p class="mc-panel__sub">One mapping per source price book. The Standard Price Book can only be reused.</p>
+                </div>
+                <div class="mc-panel__actions">
+                    <div class="mc-switch" role="tablist" aria-label="Price book entries">
+                        <template for:each={entryTabs} for:item="t">
+                            <button key={t.value} type="button" role="tab" class={t.css} aria-selected={t.selected}
+                                data-value={t.value} onclick={handleEntryMode}>{t.label}</button>
+                        </template>
+                    </div>
+                    <button type="button" class="mc-btn" onclick={addMapping}><span class="ico pm-ico-plus"></span>Add mapping</button>
+                </div>
+            </div>
+
+            <ul class="pm-books">
+                <template for:each={mappingRows} for:item="row">
+                    <li key={row.key} class="pm-book">
+                        <div class="pm-book__src">
+                            <lightning-combobox label="Source price book" value={row.source_id} options={books}
+                                data-key={row.key} data-field="source_id" onchange={updateMapping} required></lightning-combobox>
+                        </div>
+                        <span class="pm-book__wire" aria-hidden="true"></span>
+                        <div class="pm-book__mode">
+                            <lightning-combobox label="Target strategy" value={row.mode} options={row.modes}
+                                data-key={row.key} data-field="mode" onchange={updateMapping} disabled={row.isStandard}></lightning-combobox>
+                        </div>
+                        <div class="pm-book__dst">
+                            <template lwc:if={row.isExisting}>
+                                <lightning-combobox label="Existing target price book" value={row.target_id} options={books}
+                                    data-key={row.key} data-field="target_id" onchange={updateMapping} required></lightning-combobox>
+                            </template>
+                            <template lwc:if={row.isCreate}>
+                                <lightning-input label="New price book name" value={row.name} data-key={row.key} data-field="name"
+                                    onchange={updateMapping} maxlength="255" required></lightning-input>
+                            </template>
+                            <template lwc:if={row.isStandard}>
+                                <span class="pm-book__same">Same price book in RCA</span>
+                            </template>
+                        </div>
+                        <button type="button" class="pm-remove" title="Remove price book mapping" aria-label="Remove price book mapping"
+                            data-key={row.key} onclick={removeMapping} disabled={row.only}>
+                            <span class="ico pm-ico-trash" aria-hidden="true"></span>
+                        </button>
+                    </li>
+                </template>
+            </ul>
+        </section>
+
+        <!-- review bar -->
+        <div class="pm-review">
+            <div class="pm-review__facts">
+                <span class="pm-review__fact"><span class="pm-review__k">Products</span><span class="pm-review__v">{selectionLabel}</span></span>
+                <span class="pm-review__fact"><span class="pm-review__k">Structures</span><span class="pm-review__v">{structureSummary}</span></span>
+                <span class="pm-review__fact"><span class="pm-review__k">Catalog</span><span class="pm-review__v">{catalogSummary}</span></span>
+                <span class="pm-review__fact"><span class="pm-review__k">Price books</span><span class="pm-review__v">{bookSummary}</span></span>
+            </div>
+            <button type="button" class="mc-btn mc-btn--primary" onclick={handlePreview} disabled={previewDisabled}>
+                <span class="ico" style="--ico: var(--i-eye)"></span>Generate Preview
+            </button>
+        </div>
+
+        <!-- 4. Batches -->
+        <section class="mc-panel" aria-label="Product migration batches">
+            <div class="mc-panel__head">
+                <span class="mc-panel__icon mc-panel__icon--amber" aria-hidden="true"><span class="ico" style="--ico: var(--i-rocket-launch)"></span></span>
+                <div class="mc-panel__titles">
+                    <h2 class="mc-panel__title">Product batches</h2>
+                    <p class="mc-panel__sub">Previews and migrations you started.</p>
+                </div>
+                <div class="mc-panel__actions">
+                    <div class="pm-history">
+                        <lightning-combobox label="Recent product batches" variant="label-hidden" value={batchId} options={history}
+                            onchange={handleHistory} placeholder="Choose a preview or migration"></lightning-combobox>
+                    </div>
+                    <button type="button" class="mc-icon-btn" title="Refresh batch" aria-label="Refresh batch"
+                        onclick={refreshBatch} disabled={noBatch}>
+                        <span class="ico" aria-hidden="true"></span>
+                    </button>
+                </div>
+            </div>
+
+            <template lwc:if={view}>
+                <div class="pm-batch">
+                    <div class="pm-batch__head">
+                        <div class="pm-batch__titles">
+                            <h3 class="pm-batch__title">{batchTitle}</h3>
+                            <p class="pm-batch__status" aria-live="polite">
+                                <span class="pm-batch__state">{batchStatus}</span><span class="pm-batch__sep">·</span>{jobSummary}
+                            </p>
+                        </div>
+                        <div class="pm-batch__actions">
+                            <template lwc:if={view.canExecute}>
+                                <button type="button" class="mc-btn mc-btn--primary" onclick={handleExecute} disabled={busy}>
+                                    <span class="ico" style="--ico: var(--i-rocket-launch)"></span>Migrate Reviewed Preview
+                                </button>
+                            </template>
+                            <template lwc:if={view.canRetry}>
+                                <button type="button" class="mc-btn" onclick={handleRetry} disabled={busy}>
+                                    <span class="ico" style="--ico: var(--i-arrows-clockwise)"></span>Retry / Resume
+                                </button>
+                            </template>
+                            <template lwc:if={view.canRollback}>
+                                <button type="button" class="mc-btn pm-btn--danger" onclick={handleRollback} disabled={busy}>
+                                    <span class="ico" style="--ico: var(--i-b-arrows-counter-clockwise)"></span>Roll Back Batch
+                                </button>
+                            </template>
+                        </div>
+                    </div>
+                    <template lwc:if={dispatchDetail}>
+                        <p class="pm-batch__detail" aria-live="polite">{dispatchDetail}</p>
+                    </template>
+
+                    <template lwc:if={hasJobs}>
+                        <div class="mc-frame pm-gap">
+                            <c-migration-table key-field="Id" data={jobs} columns={jobColumns} hide-checkbox-column></c-migration-table>
+                        </div>
+                    </template>
+
+                    <template lwc:if={hasFiles}>
+                        <div class="pm-report">
+                            <div class="pm-report__bar">
+                                <div class="pm-report__pick">
+                                    <lightning-combobox label="Batch File" value={fileId} options={fileOptions} onchange={handleFile}></lightning-combobox>
+                                </div>
+                                <div class="pm-report__pick">
+                                    <lightning-combobox label="Report section" value={section} options={sectionOptions}
+                                        onchange={handleSection}></lightning-combobox>
+                                </div>
+                                <a class="mc-btn pm-report__dl" href={downloadUrl} target="_blank" rel="noopener">
+                                    <span class="ico" style="--ico: var(--i-package)"></span>Download full JSON report
+                                </a>
+                            </div>
+                            <template lwc:if={downloadOnly}>
+                                <p class="pm-hint">Open the downloaded report to review this batch’s full detail.</p>
+                            </template>
+                            <template lwc:else>
+                                <template lwc:if={summaryText}><p class="pm-report__summary">{summaryText}</p></template>
+                                <template lwc:if={refreshText}><p class="pm-hint">{refreshText}</p></template>
+                                <template lwc:if={hasActionCounts}>
+                                    <div class="mc-frame pm-gap">
+                                        <c-migration-table key-field="object" data={actionCounts} columns={countColumns}
+                                            hide-checkbox-column></c-migration-table>
+                                    </div>
+                                </template>
+                                <div class="mc-frame pm-gap">
+                                    <c-migration-table key-field="uiKey" data={reportRows} columns={reportColumns}
+                                        hide-checkbox-column></c-migration-table>
+                                </div>
+                                <div class="pm-foot">
+                                    <span class="pm-foot__count">{reportRange}</span>
+                                    <span class="pm-pager">
+                                        <button type="button" class="mc-btn" onclick={previousReport} disabled={reportPreviousDisabled}>Previous report page</button>
+                                        <button type="button" class="mc-btn" onclick={nextReport} disabled={reportNextDisabled}>Next report page</button>
+                                    </span>
+                                </div>
+                            </template>
+                        </div>
+                    </template>
+                </div>
+            </template>
+            <template lwc:else>
+                <div class="mc-empty">
+                    <div class="mc-empty__art" aria-hidden="true">
+                        <span class="mc-empty__sheet mc-empty__sheet--back"></span>
+                        <span class="mc-empty__sheet mc-empty__sheet--front"></span>
+                    </div>
+                    <p class="mc-empty__title">No batch open</p>
+                    <p class="mc-empty__text">Generate a preview, or choose a recent batch to follow it here.</p>
+                </div>
+            </template>
+        </section>
+    </div>
+</template>

@@ -1,7 +1,7 @@
 """Request/response models for the inbound contract (spec 5.1)."""
-from typing import Annotated
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class JobIn(BaseModel):
@@ -55,6 +55,22 @@ class ContractMigrationRequest(BaseModel):
     orgId: str
     requestedBy: str | None = None
     jobs: list[ContractJobIn] = Field(min_length=1, max_length=20)
+
+
+class ProductPreviewRequest(BaseModel):
+    """Both steps use a Salesforce batch. Execution batches reference their approved preview."""
+    model_config = ConfigDict(extra="forbid")
+
+    batchId: str = Field(pattern=SF_ID)
+    orgId: str = Field(pattern=SF_ID)
+    mode: Literal["PREVIEW", "EXECUTE", "RETRY"] = "PREVIEW"
+
+
+class ProductRollbackRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    orgId: str = Field(pattern=SF_ID)
+    confirm: Literal[True]
 
 
 class TokenResponse(BaseModel):

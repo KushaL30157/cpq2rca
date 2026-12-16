@@ -281,10 +281,14 @@ public with sharing class ContractMigrationController {
         s.batch = [SELECT Id, Name, Type__c, Status__c, Total_Jobs__c, Succeeded_Jobs__c, Failed_Jobs__c, Submitted_At__c,
                           Completed_At__c, Service_Request_Id__c, Dispatch_Response__c
                    FROM Migration_Batch__c WHERE Id = :batchId];
+        if (ProductMigrationController.isProductBatch(s.batch.Type__c)) {
+            throw error('Open this batch from the Products tab.');
+        }
         s.jobs = [SELECT Id, Name, CPQ_Contract__c, CPQ_Contract__r.ContractNumber, CPQ_Contract__r.Migration_Test_Case__c, RCA_Contract__c, RCA_Contract__r.ContractNumber,
                          Status__c, Stage__c, Error_Code__c, Error_Message__c, Attempt__c, Order_Count__c, Asset_Count__c, Amount_Variance__c,
                          Started_At__c, Completed_At__c
-                  FROM Migration_Job__c WHERE Migration_Batch__c = :batchId ORDER BY Name];
+                  FROM Migration_Job__c WHERE Migration_Batch__c = :batchId
+                  AND Source_Type__c = 'Contract' ORDER BY Name];
         return s;
     }
 
@@ -294,7 +298,7 @@ public with sharing class ContractMigrationController {
         Migration_Batch__c old = [SELECT Type__c FROM Migration_Batch__c WHERE Id = :batchId];
         if (old.Type__c != BATCH_TYPE) { throw error('This is not a contract migration batch.'); }
         List<Migration_Job__c> failed = [SELECT Id, Attempt__c FROM Migration_Job__c
-                                         WHERE Migration_Batch__c = :batchId AND Status__c = 'Failed'];
+                                         WHERE Migration_Batch__c = :batchId AND Status__c = 'Failed' AND Source_Type__c = 'Contract'];
         if (failed.isEmpty()) { throw error('This batch has no failed jobs to retry.'); }
         Migration_Batch__c batch = new Migration_Batch__c(Type__c = BATCH_TYPE, Status__c = 'Draft', Requested_By__c = UserInfo.getUserId());
         insert batch;

@@ -44,6 +44,7 @@ This file is the execution and tracking plan. The spec stays the source of truth
 | 29 | Contract: LWC Contracts tab (bundles done in 26-28) — first release: [doc](phases/Phase-29-Contracts-Tab.md) | LWC | 28 | ✅ 2026-12-03 deployed; browser click-through pending |
 | 30 | Contract: amendment / cancel / net-new / bundle-add replay: [doc](phases/Phase-30-Amendment-Replay.md) | Python + SF metadata | 29 | ✅ 2026-12-03 (7/7 amended contracts, timelines = CPQ) |
 | 31 | Contract: MDQ / ramp contracts (annual MDQ, several series; ramped bundles blocked, B33): [doc](phases/Phase-31-MDQ-Ramp-Design.md) | Python + SF data | 30 | ✅ 2026-12-03 (4 MDQ contracts, amounts = CPQ) |
+| 43 | **Product migration D1**: products, static bundles, basic selling models, catalog categories, price books and entries (D-190…D-205): [doc](phases/Phase-43-Product-Migration-D1.md) | Python + SF metadata + Apex + LWC | 19, 36 | ◐ 43g deployed, 43h live catalog, quote, and console checks passed, configurator and Evergreen acceptance pending |
 
 Status legend: ☐ not started · ◐ in progress · ✅ done (all exit tests pass) · ⛔ blocked · ⏸ parked (built, decision deferred)
 

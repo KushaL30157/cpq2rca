@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Mapping_Key__c</fullName>
+    <description>Stable source and target identity including any qualifier. Multiple runs can reference it.</description>
+    <externalId>true</externalId>
+    <label>Mapping Key</label>
+    <length>200</length>
+    <type>Text</type>
+</CustomField>

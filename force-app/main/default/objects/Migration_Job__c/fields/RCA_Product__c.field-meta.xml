@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>RCA_Product__c</fullName>
+    <deleteConstraint>SetNull</deleteConstraint>
+    <label>RCA Product</label>
+    <referenceTo>Product2</referenceTo>
+    <relationshipLabel>RCA Product Migration Jobs</relationshipLabel>
+    <relationshipName>RCA_Product_Migration_Jobs</relationshipName>
+    <type>Lookup</type>
+</CustomField>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Migration_Batch__c</fullName>
+    <deleteConstraint>SetNull</deleteConstraint>
+    <label>Migration Batch</label>
+    <referenceTo>Migration_Batch__c</referenceTo>
+    <relationshipLabel>Product Batch Record Maps</relationshipLabel>
+    <relationshipName>Product_Batch_Record_Maps</relationshipName>
+    <type>Lookup</type>
+</CustomField>

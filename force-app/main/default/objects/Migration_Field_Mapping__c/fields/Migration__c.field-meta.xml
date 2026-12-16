@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
     <fullName>Migration__c</fullName>
-    <description>Which migration applies the mapping: Quote (/v1/migrations) or Contract (/v1/contract-migrations).</description>
+    <description>Which migration applies the mapping: Quote, Contract or Product.</description>
     <label>Migration</label>
     <required>false</required>
     <trackTrending>false</trackTrending>
@@ -20,6 +20,7 @@
                 <default>false</default>
                 <label>Contract</label>
             </value>
+            <value><fullName>Product</fullName><default>false</default><label>Product</label></value>
         </valueSetDefinition>
     </valueSet>
 </CustomField>

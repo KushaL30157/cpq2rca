@@ -1,4 +1,5 @@
-"""REST queries, describes, and sObject Collections."""
+"""REST queries, describes, Files and sObject Collections."""
+import base64
 from app.sf.auth import SalesforceClient
 
 BATCH = 200
@@ -67,3 +68,13 @@ def patch_records(client: SalesforceClient, sobject: str, records: list[dict]) -
             raise RuntimeError(f"sObject Collections PATCH failed {r.status_code}: {r.text}")
         results.extend(r.json())
     return results
+
+
+def upload_file(client: SalesforceClient, title: str, filename: str, data: bytes, parent_id: str) -> str:
+    response = client.request("POST", "sobjects/ContentVersion", json={
+        "Title": title, "PathOnClient": filename, "FirstPublishLocationId": parent_id,
+        "VersionData": base64.b64encode(data).decode("ascii"),
+    })
+    if response.status_code != 201:
+        raise RuntimeError(f"ContentVersion upload HTTP {response.status_code}: {response.text[:400]}")
+    return response.json()["id"]
