@@ -359,20 +359,6 @@
     transform: rotate(225deg) scale(1.1);
 }
 
-/* the active object is wired to the stage */
-.mr-obj--on::after {
-    content: '';
-    position: absolute;
-    top: 50%;
-    right: -1.15rem;
-    width: 1.1rem;
-    height: 2px;
-    margin-top: -1px;
-    background: linear-gradient(90deg, #8fb5e8, var(--mr-dst));
-    transform-origin: left;
-    animation: mr-draw 0.45s var(--rd-ease) both;
-}
-
 /* ------------------------------------------------------------------ stage */
 .mr-stage {
     min-width: 0;
@@ -397,6 +383,7 @@
 }
 
 .mr-node {
+    position: relative;
     display: grid;
     gap: 0.1rem;
     flex: 0 1 auto;
@@ -411,6 +398,35 @@
 
 .mr-node--src { border-left: 3px solid var(--mr-src); }
 .mr-node--dst { border-right: 3px solid var(--mr-dst); animation-delay: 0.3s; }
+
+/* Timing: one streak leaves CPQ every 2.5 s (first at 0.8 s) and takes 4.5 s to arrive.
+   CPQ rings when a streak leaves (0.8 s + n x 2.5 s); RCA rings when it arrives (5.3 s + n x 2.5 s). */
+.mr-node::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+}
+
+.mr-node--src::after {
+    animation: mr-ring-src 2.5s ease-out 0.8s infinite;
+}
+
+.mr-node--dst::after {
+    animation: mr-ring-dst 2.5s ease-out 5.3s infinite;
+}
+
+@keyframes mr-ring-src {
+    0% { opacity: 1; box-shadow: 0 0 0 0 rgba(0, 112, 210, 0.38); }
+    60%, 100% { opacity: 0; box-shadow: 0 0 0 9px rgba(0, 112, 210, 0); }
+}
+
+@keyframes mr-ring-dst {
+    0% { opacity: 1; box-shadow: 0 0 0 0 rgba(79, 70, 229, 0.4), inset 0 0 0 40px rgba(79, 70, 229, 0.05); }
+    60%, 100% { opacity: 0; box-shadow: 0 0 0 9px rgba(79, 70, 229, 0), inset 0 0 0 40px rgba(79, 70, 229, 0); }
+}
 
 .mr-node__side {
     font-size: 0.6rem;
@@ -437,22 +453,48 @@
     min-width: 6rem;
     height: 2.6rem;
     margin: 0 0.15rem;
+    overflow: hidden;
 }
 
+/* track: a soft rounded pipe between two ports */
 .mr-bridge__track {
     position: absolute;
-    left: 0;
-    right: 0.4rem;
+    left: 0.25rem;
+    right: 0.55rem;
     top: 50%;
-    height: 2px;
-    margin-top: -1px;
-    background: linear-gradient(90deg, var(--mr-src), var(--mr-dst));
-    opacity: 0.45;
+    height: 4px;
+    margin-top: -2px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, rgba(0, 112, 210, 0.16), rgba(79, 70, 229, 0.2));
+    box-shadow: inset 0 0 0 1px rgba(79, 102, 180, 0.08);
+    overflow: hidden;
     transform-origin: left;
     animation: mr-draw 0.6s var(--rd-ease) 0.12s both;
 }
 
-/* arrow head */
+/* ports where the pipe meets each object */
+.mr-bridge__wire::before {
+    content: '';
+    position: absolute;
+    left: -0.05rem;
+    top: 50%;
+    width: 0.6rem;
+    height: 0.6rem;
+    margin-top: -0.3rem;
+    border-radius: 50%;
+    background: #fff;
+    border: 2px solid var(--mr-src);
+    box-sizing: border-box;
+    z-index: 1;
+    animation: mr-port-emit 2.5s ease-out 0.8s infinite;
+}
+
+@keyframes mr-port-emit {
+    0% { transform: scale(1.45); background: #d6e8fb; }
+    35%, 100% { transform: scale(1); background: #fff; }
+}
+
+/* arrow head = the RCA port */
 .mr-bridge__wire::after {
     content: '';
     position: absolute;
@@ -464,44 +506,56 @@
     border-top: 2px solid var(--mr-dst);
     border-right: 2px solid var(--mr-dst);
     transform: rotate(45deg);
-    animation: mr-pop 0.35s var(--rd-spring) 0.6s both;
+    animation: mr-pop 0.35s var(--rd-spring) 0.6s both, mr-arrow-hit 2.5s ease-out 5.3s infinite;
 }
 
+@keyframes mr-arrow-hit {
+    0% { transform: rotate(45deg) scale(1.35); }
+    35%, 100% { transform: rotate(45deg) scale(1); }
+}
+
+/* data streaks: a bright head with a fading tail, travelling slowly along the pipe */
 .mr-bridge__packet {
     position: absolute;
     top: 50%;
     left: 0;
-    width: 0.45rem;
-    height: 0.45rem;
-    margin-top: -0.225rem;
-    border-radius: 50%;
-    background: var(--mr-src);
-    box-shadow: 0 0 0 3px rgba(0, 112, 210, 0.15);
+    width: 4.5rem;
+    height: 4px;
+    margin-top: -2px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, rgba(0, 112, 210, 0), rgba(0, 112, 210, 0.55) 70%, #0070d2);
+    box-shadow: 4px 0 10px -1px rgba(0, 112, 210, 0.45);
     opacity: 0;
-    animation: mr-packet 2.7s cubic-bezier(0.45, 0, 0.25, 1) 0.8s infinite;
+    animation: mr-streak 7.5s linear 0.8s infinite;
 }
 
-.mr-bridge__packet--2 { animation-delay: 1.7s; }
-.mr-bridge__packet--3 { animation-delay: 2.6s; }
+.mr-bridge__packet--2 { animation-delay: 3.3s; }
+.mr-bridge__packet--3 { animation-delay: 5.8s; }
 
-@keyframes mr-packet {
-    0% { left: 0; opacity: 0; background: var(--mr-src); }
-    10% { opacity: 1; }
-    85% { opacity: 1; }
-    100% { left: calc(100% - 0.9rem); opacity: 0; background: var(--mr-dst); }
+@keyframes mr-streak {
+    /* left moves linearly 0% -> 60% (4.5 s), so the speed is the same at the start and the end.
+       It starts hidden behind the CPQ port (the wire clips it) and slides out of it. */
+    0% { left: -4.5rem; opacity: 1; filter: hue-rotate(0deg); }
+    55% { opacity: 1; }
+    60% { left: calc(100% - 5rem); opacity: 0; filter: hue-rotate(28deg); }
+    100% { left: calc(100% - 5rem); opacity: 0; }
 }
 
+/* the count: a small chip resting on the middle of the pipe */
 .mr-bridge__count {
     position: absolute;
     left: 50%;
-    top: 0;
-    transform: translateX(-50%);
-    padding: 0 0.5rem;
+    top: 50%;
+    z-index: 2;
+    transform: translate(-50%, -50%);
+    padding: 0.22rem 0.65rem;
+    border-radius: 999px;
     white-space: nowrap;
     font-size: 0.7rem;
-    color: var(--rd-text-muted);
-    background: linear-gradient(180deg, #f7faff, #f4f8ff);
     line-height: 1;
+    color: var(--rd-text-muted);
+    background: #fff;
+    box-shadow: inset 0 0 0 1px #d6e4f8, 0 4px 10px -6px rgba(15, 42, 92, 0.35);
 }
 
 .mr-bridge__count strong {
@@ -949,10 +1003,6 @@
         grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
     }
 
-    .mr-obj--on::after {
-        display: none;
-    }
-
     .mr-bridge {
         flex-wrap: wrap;
         gap: 0.6rem;
@@ -974,11 +1024,11 @@
     .mr-stage,
     .mr-node,
     .mr-bridge__track,
+    .mr-bridge__wire::before,
     .mr-bridge__wire::after,
     .mr-row,
     .mr-wire__line,
-    .mr-wire__head,
-    .mr-obj--on::after {
+    .mr-wire__head {
         animation: none;
     }
 
@@ -987,6 +1037,7 @@
     }
 
     .mr-bridge__packet,
+    .mr-node::after,
     .mr-row:hover .mr-wire__flow,
     .mr-row:focus-within .mr-wire__flow {
         display: none;

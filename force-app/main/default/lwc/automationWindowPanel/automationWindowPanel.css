@@ -1,0 +1,55 @@
+/* Automation window notice: presentation only. Shared look in c/migrationTheme (rd-alert of the Renewal workspace). */
+@import 'c/migrationTheme';
+
+.mc-alert {
+    display: block;
+    padding: 0.85rem 1rem;
+}
+
+.mc-alert__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.mc-alert__text {
+    flex: 1 1 20rem;
+}
+
+.aw-headline {
+    margin: 0;
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
+.aw-detail {
+    margin: 0.15rem 0 0;
+    font-size: 0.76rem;
+    font-weight: 500;
+    opacity: 0.85;
+}
+
+.aw-error {
+    margin: 0.15rem 0 0;
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: #9f1239;
+}
+
+.aw-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.aw-actions .mc-btn--quiet {
+    color: inherit;
+}
+
+.aw-details {
+    margin-top: 0.8rem;
+    background: #fff;
+    color: var(--rd-text);
+}

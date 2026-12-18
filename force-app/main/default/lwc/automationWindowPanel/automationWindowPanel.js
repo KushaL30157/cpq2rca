@@ -37,8 +37,23 @@ export default class AutomationWindowPanel extends LightningElement {
     }
 
     get boxClass() {
-        const theme = this.attention ? 'slds-theme_error' : 'slds-theme_warning';
-        return `slds-box slds-box_small slds-m-horizontal_small slds-m-bottom_small ${theme}`;
+        return 'mc-alert ' + (this.attention ? 'mc-alert--error' : 'mc-alert--warn');
+    }
+
+    get iconStyle() {
+        return '--ico: var(' + (this.attention ? '--i-x-circle' : '--i-lock-key') + ')';
+    }
+
+    get restoreClass() {
+        return 'mc-btn ' + (this.attention ? 'mc-btn--danger' : '');
+    }
+
+    get detailsLabel() {
+        return this.showDetails ? 'Hide details' : 'Details';
+    }
+
+    get detailsExpanded() {
+        return this.showDetails ? 'true' : 'false';
     }
 
     get iconName() {
