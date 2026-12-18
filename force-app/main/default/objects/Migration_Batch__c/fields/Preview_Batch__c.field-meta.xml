@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Preview_Batch__c</fullName>
+    <deleteConstraint>SetNull</deleteConstraint>
+    <label>Preview Batch</label>
+    <referenceTo>Migration_Batch__c</referenceTo>
+    <relationshipLabel>Product Execution Batches</relationshipLabel>
+    <relationshipName>Product_Execution_Batches</relationshipName>
+    <type>Lookup</type>
+</CustomField>

@@ -305,8 +305,11 @@ def validate_phase19(quote: dict, lines: list[dict], extracted: ExtractedChunk, 
                 error(codes.TARGET_ACCESS_MISSING, "Bundle ramp requires readable catalog price inclusion and scaling", child)
                 continue
             included = boolean(line["SBQQ__Bundled__c"])
+            # Phase 42: an editable component quantity (IsQuantityEditable, e.g. the MIG20 MDQ ramp 2 / 3) is the seller's
+            # choice, as in CPQ; only a fixed one must equal parent quantity x component quantity.
+            fixed_quantity = scale == "Proportional" and not boolean(option.get("IsQuantityEditable"))
             if (included != boolean(option["DoesBundlePriceIncludeChild"]) or (included and totals[child] != 0)
-                    or (scale == "Proportional" and number(line["SBQQ__Quantity__c"])
+                    or (fixed_quantity and number(line["SBQQ__Quantity__c"])
                         != number(line_by_id[parent]["SBQQ__Quantity__c"]) * number(option["Quantity"]))):
                 error(codes.QUOTE_DATA_NOT_RECONCILABLE, "Bundle ramp child price inclusion or quantity differs from its catalog relationship", child)
                 continue

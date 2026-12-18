@@ -72,7 +72,9 @@ Map<String, List<Object>> cases = new Map<String, List<Object>>{
     'TC-09' => new List<Object>{ 'C', 'TC-09 Unmapped product (expected fail)', y26, 12 },
     // TC-10 was first an MDQ with a 6-month last segment; CPQ can't produce it (it refuses to change a segmented order
     // line's end date, as Phase 31 M06). Replaced by a ramped bundle (your decision, 2026-12-07).
-    'TC-10' => new List<Object>{ 'C', 'TC-10 Ramped bundle (expected fail)', y25, 24 }
+    'TC-10' => new List<Object>{ 'C', 'TC-10 Ramped bundle (flattened)', y25, 24 },
+    // TC-11: MDQ ramp (Year dimension) 10 / 15, then a CPQ amendment from 2026-07-01 (+2 on both years: 12 / 17), see changes.apex
+    'TC-11' => new List<Object>{ 'C', 'TC-11 Annual MDQ ramp + amendment', y26, 24 }
 };
 Set<String> done = new Set<String>();
 for (SBQQ__Quote__c q : [SELECT SBQQ__BillingName__c FROM SBQQ__Quote__c WHERE SBQQ__Account__c = :acc.Id AND SBQQ__Type__c = 'Quote'
@@ -128,6 +130,7 @@ for (String k : quotes.keySet()) {
         lines.add(mdqPriced(q, 1, 3, 20, 'SC-TC08', s.addYears(2), 12, 120));
     }
     if (k == 'TC-09') { lines.add(sub(q, 5, 1, s, 12)); lines.add(one(q, 'P-CPQ-UNMAPPED', 1, 2)); }
+    if (k == 'TC-11') { lines.add(mdq(q, 1, 1, 10, 'SC-TC11', s, 12)); lines.add(mdq(q, 1, 2, 15, 'SC-TC11', s.addYears(1), 12)); }
 }
 insert lines;
 insert bundleParents.values();
@@ -179,7 +182,7 @@ SBQQ__QuoteLine__c optionLine(SBQQ__QuoteLine__c line, Id parent, Id opt) {
     line.SBQQ__RequiredBy__c = parent;
     line.SBQQ__ProductOption__c = opt;
     line.SBQQ__OptionLevel__c = 1;
-    line.SBQQ__OptionType__c = 'Related Product';
+    line.SBQQ__OptionType__c = 'Component';           // MIG20 options are 'Component' (Phase 42)
     line.SBQQ__Bundled__c = false;
     return line;
 }

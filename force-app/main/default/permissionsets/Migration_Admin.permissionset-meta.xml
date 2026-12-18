@@ -1,7 +1,35 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">
+    <classAccesses><apexClass>ProductMigrationController</apexClass><enabled>true</enabled></classAccesses>
+    <customMetadataTypeAccesses><enabled>true</enabled><name>Automation_Scope_Object__mdt</name></customMetadataTypeAccesses>
     <description>Full access to the CPQ to RCA migration fields and tracking objects, for admins and testing (D-15). The integration user and console users use Migration_Integration and Migration_Console_User instead.</description>
     <!-- Phase 1: fields on standard objects -->
+    <fieldPermissions><editable>true</editable><field>Migration_Job__c.CPQ_Product__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Job__c.RCA_Product__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Job__c.Outcome__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Job__c.Runtime_Ready__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Job__c.Pending_Dependencies__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Batch__c.Configuration__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Migration_Batch__c.Preview_Batch__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Batch__c.Preview_Hash__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Batch__c.Product_Migrated_Count__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Batch__c.Product_Reused_Count__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Batch__c.Product_Skipped_Count__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Batch__c.Product_Partial_Count__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Batch__c.Product_Runtime_Ready_Count__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Batch__c.Preview_Blocker_Count__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Batch__c.Preview_Warning_Count__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Product2.Migration_Test_Case__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Record_Map__c.Source_Object__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Record_Map__c.Source_Id__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Record_Map__c.Target_Object__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Record_Map__c.Target_Id__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Record_Map__c.Unique_Key__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Record_Map__c.Mapping_Key__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Record_Map__c.Action__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Record_Map__c.Before_Values__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Record_Map__c.Migration_Batch__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Migration_Record_Map__c.Migration_Job__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions>
         <editable>true</editable>
         <field>Migration_Job__c.Amount_Variance__c</field>
@@ -389,10 +417,18 @@
     <fieldPermissions><editable>false</editable><field>Automation_Execution_Journal__c.Started_At__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>Automation_Execution_Journal__c.Status__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>Automation_Execution_Journal__c.Step__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Scope_Change__c.Requested_By__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Scope_Change__c.Requested_At__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Scope_Change__c.Requested_Rows__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Scope_Change__c.Deploy_Id__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Scope_Change__c.Status__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Scope_Change__c.Error__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Automation_Scope_Change__c.Completed_At__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>Migration_Batch__c.Automation_Snapshot__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>Migration_Batch__c.Automation_Error__c</field><readable>true</readable></fieldPermissions>
     <hasActivationRequired>false</hasActivationRequired>
     <label>Migration Admin</label>
+    <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Migration_Record_Map__c</object><viewAllRecords>true</viewAllRecords></objectPermissions>
     <objectPermissions>
         <allowCreate>true</allowCreate>
         <allowDelete>true</allowDelete>
@@ -416,6 +452,11 @@
     <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Automation_Component__c</object><viewAllRecords>true</viewAllRecords></objectPermissions>
     <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Automation_Version__c</object><viewAllRecords>true</viewAllRecords></objectPermissions>
     <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Automation_Execution_Journal__c</object><viewAllRecords>true</viewAllRecords></objectPermissions>
+    <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Automation_Scope_Change__c</object><viewAllRecords>true</viewAllRecords></objectPermissions>
+    <tabSettings>
+        <tab>Automation_Snapshot__c</tab>
+        <visibility>Visible</visibility>
+    </tabSettings>
     <tabSettings>
         <tab>Migration_Batch__c</tab>
         <visibility>Visible</visibility>

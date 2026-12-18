@@ -2,7 +2,8 @@
 from decimal import Decimal
 
 from app.contracts import codes
-from app.contracts.plan import build_plan
+from app.contracts.lineage import build_events
+from app.contracts.plan import RAMP_SEGMENT_FIELDS, build_amendment_plans, build_plan
 from app.contracts.reconcile import _collapse, expected_timelines
 from app.contracts.validate import validate
 from tests.test_contracts import catalog, discovery, line, order
@@ -63,8 +64,61 @@ def test_segment_rules_d142_and_amendment_block_d141():
     assert codes.MDQ_SEGMENT_NOT_SUPPORTED in [b[0] for b in validate(misnumbered)]
     mixed = discovery([seg("S1", 1, 4, 100, 0), seg("S2", 2, 4, 100, 1, product="SUBM")])
     assert codes.MDQ_SEGMENT_NOT_SUPPORTED in [b[0] for b in validate(mixed)]
-    amended = discovery([seg("S1", 1, 6, 100, 0), seg("S2", 2, 6, 100, 1)], amendments=[order("801O2", "a0zQ2", "170")])
-    assert codes.MDQ_AMENDMENT_NOT_SUPPORTED in [b[0] for b in validate(amended)]
+    # Phase 42 (D-184): an amendment that adds a NEW MDQ series is still blocked
+    new_series = discovery([seg("S1", 1, 6, 100, 0), seg("S2", 2, 6, 100, 1),
+                            seg("N1", 1, 2, 100, 1, key="K2", order_id="801O2", SBQQ__ContractAction__c="New")],
+                           amendments=[order("801O2", "a0zQ2", "170")])
+    assert codes.MDQ_AMENDMENT_NOT_SUPPORTED in [b[0] for b in validate(new_series)]
+
+
+def tc11():
+    """TC-11 / spike P42: ramp 10 (2026) / 15 (2027), then from 2026-07-01 +2 on both segments (CPQ 100 + 200)."""
+    return discovery([seg("S1", 1, 10, 100, 1), seg("S2", 2, 15, 100, 2),
+                      line("A1", "SUB", 2, 50, 100, order_id="801O2", ServiceDate="2026-07-01", end="2026-12-31",
+                           SBQQ__SegmentIndex__c=1, SBQQ__SegmentKey__c="K1", SBQQ__RevisedOrderProduct__c="S1",
+                           SBQQ__ContractAction__c="Quantity Increase"),
+                      line("A2", "SUB", 2, 100, 200, order_id="801O2", ServiceDate="2027-01-01", end="2027-12-31",
+                           SBQQ__SegmentIndex__c=2, SBQQ__SegmentKey__c="K1", SBQQ__RevisedOrderProduct__c="S2",
+                           SBQQ__ContractAction__c="Quantity Increase")],
+                     amendments=[order("801O2", "a0zQ2", "380", EffectiveDate="2026-07-01")])
+
+
+def test_tc11_ramp_amendment_amends_each_segment_with_its_ramp_fields_d184():
+    d = tc11()
+    assert validate(d) == []
+    cat = mdq_catalog()
+    initial, blockers = build_plan(d, cat)
+    assert blockers == []
+    events, lineage_blockers, _ = build_events(d)
+    assert lineage_blockers == []
+    plans, blockers = build_amendment_plans(d, events, cat, initial, pin_cpq_total=True)
+    assert blockers == []
+    seg_fields = {ln["source"]: {k: ln["record"][k] for k in RAMP_SEGMENT_FIELDS} for ln in initial.lines}
+    (ap,) = plans
+    assert [(ln["kind"], ln["root"]) for ln in ap.lines] == [("amend", "S1"), ("amend", "S2")]
+    for ln, (start, end, start_qty, total) in zip(ap.lines, [("2026-07-01", "2026-12-31", 10, 100), ("2027-01-01", "2027-12-31", 15, 200)]):
+        r = ln["record"]
+        assert {k: r[k] for k in RAMP_SEGMENT_FIELDS} == seg_fields[ln["root"]]
+        assert (r["ServiceDate"], r["EndDate"], r["Quantity"], r["StartQuantity"], r["UnitPrice"]) == (start, end, 2, start_qty, 100.0)
+        assert r["CPQ_Net_Total__c"] == total and ln["expectedTotal"] == Decimal(total)
+    assert expected_timelines(d, events)["S1"]["periods"] == [
+        ["2026-01-01", "2026-06-30", 10], ["2026-07-01", "2026-12-31", 12], ["2027-01-01", "2027-12-31", 17]]
+
+
+def test_ramp_segment_cancellation_and_non_quantity_actions_stay_blocked_d184():
+    d = tc11()
+    for ln in d.lines:
+        if ln["Id"] in ("A1", "A2"):
+            ln["Quantity"] = -10 if ln["Id"] == "A1" else -15
+            ln["SBQQ__ContractAction__c"] = "Quantity Decrease"
+    events, _, _ = build_events(d)
+    cat = mdq_catalog()
+    initial, _ = build_plan(d, cat)
+    _, blockers = build_amendment_plans(d, events, cat, initial)
+    assert codes.MDQ_AMENDMENT_NOT_SUPPORTED in [b[0] for b in blockers]
+    upgrade = tc11()
+    upgrade.lines[2]["SBQQ__ContractAction__c"] = "Upgrade"
+    assert codes.MDQ_AMENDMENT_NOT_SUPPORTED in [b[0] for b in validate(upgrade)]
 
 
 def test_ramp_not_enabled_blocks():
@@ -84,26 +138,36 @@ def test_two_series_get_two_ramp_identifiers():
     assert set(expected_timelines(d, [])) == {"A1", "B1"}
 
 
-def test_m05_ramped_bundle_repeats_parent_and_sibling_per_year_d105():
-    # parent 24 months 100.01 total -> 50.00 / 50.01; sibling 24 months 120 -> 60 / 60; MDQ child 2 / 3
-    parent = line("P", "KIT", 1, 100.01, 100.01, ServiceDate="2025-01-01", end="2026-12-31", sub="a1BP")
+def m05(amendments=()):
+    """TC-10 / M05 shape: parent 24 months (100), MDQ child 2 / 3, flat sibling 24 months (120)."""
+    parent = line("P", "KIT", 1, 100, 100, ServiceDate="2025-01-01", end="2026-12-31", sub="a1BP")
     kids = [seg("C1", 1, 2, 100, 0, key="M", parent=None, SBQQ__RequiredBy__c="P"),
             seg("C2", 2, 3, 100, 1, key="M", SBQQ__RequiredBy__c="P"),
             line("SIB1", "SIB", 1, 120, 120, ServiceDate="2025-01-01", end="2026-12-31", parent="P")]
-    d = discovery([parent] + kids)
-    assert [b[0] for b in validate(d)] == [codes.RAMPED_BUNDLE_NOT_SUPPORTED]     # gate G3 (D-143): blocked before writes
-    plan, blockers = build_plan(d, mdq_catalog())                                # the per-year shape stays ready for B33
+    return discovery([parent] + kids, amendments=amendments)
+
+
+def test_m05_ramped_bundle_is_flattened_d185():
+    d = m05()
+    assert validate(d) == []
+    cat = mdq_catalog()
+    cat.products["KIT"].update(psmName="Term Annual", modelType="TermDefined", termUnit="Annual")   # as MIG20-RCA-PARENT
+    plan, blockers = build_plan(d, cat)
     assert blockers == []
     by = {ln["source"]: ln for ln in plan.lines}
-    assert set(by) == {"P", "P#2", "C1", "C2", "SIB1", "SIB1#2"}
-    assert (by["P"]["expectedTotal"], by["P#2"]["expectedTotal"]) == (Decimal("50.00"), Decimal("50.01"))
-    assert (by["SIB1"]["expectedTotal"], by["SIB1#2"]["expectedTotal"]) == (Decimal("60.00"), Decimal("60.00"))
-    assert by["P#2"]["key"] == f"ramp:{by['P#2']['record']['RampIdentifier']}:Year 2"
-    assert "Legacy_CPQ_Order_Item__c" not in by["P#2"]["record"] and by["P"]["record"]["Legacy_CPQ_Order_Item__c"] == "P"
-    assert by["P"]["record"]["RampIdentifier"] == by["P#2"]["record"]["RampIdentifier"] != by["C1"]["record"]["RampIdentifier"]
-    rels = {(r["parent"], r["child"], r["root"]) for r in plan.relationships}
-    assert rels == {("P", "C1", "P"), ("P#2", "C2", "P#2"), ("P", "SIB1", "P"), ("P#2", "SIB1#2", "P#2")}
-    assert sum(ln["expectedTotal"] for ln in plan.lines) == Decimal("100.01") + 500 + 120
+    assert set(by) == {"P", "C1", "C2", "SIB1"}
+    assert plan.relationships == [] and all(ln["parent"] is None for ln in plan.lines)
+    assert {ln["source"] for ln in plan.lines if ln.get("flattenedFrom") == "P"} == {"P", "C1", "C2", "SIB1"}
+    assert [(by[s]["record"]["SegmentName"], by[s]["record"]["Quantity"]) for s in ("C1", "C2")] == [("Year 1", 2), ("Year 2", 3)]
+    assert "RampIdentifier" not in by["P"]["record"] and "RampIdentifier" not in by["SIB1"]["record"]
+    assert (by["P"]["record"]["UnitPrice"], by["P"]["record"]["PricingTermCount"]) == (50.0, 2)
+    assert sum(ln["expectedTotal"] for ln in plan.lines) == Decimal("720")
+    assert set(expected_timelines(d, [])) == {"P", "C1", "SIB1"}
+
+
+def test_ramped_bundle_with_amendments_stays_blocked_d185():
+    d = m05(amendments=[order("801O2", "a0zQ2", "170")])
+    assert codes.RAMPED_BUNDLE_NOT_SUPPORTED in [b[0] for b in validate(d)]
 
 
 def test_collapse_merges_adjacent_equal_quantities():

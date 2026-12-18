@@ -149,3 +149,27 @@ The guide for this, including every failure case, is **[Phase-41-Operations-Guid
 - **While a window is open**, the Migration Console shows a yellow panel. Those automations are off for **every user** of the org.
 - **A red panel, or the bell alert "Org automation may still be switched off"**: follow Part B of the guide. Migration Admins can click **Restore now**.
 - **The service is down and automation is off:** use the manual [restore runbook](phases/Phase-41-Restore-Runbook.md).
+- **Planned (Phase 44, not built yet):** choose the scope objects in the console, and confirm the list before a batch starts. See [Phase-44-Automation-Scope-UI.md](phases/Phase-44-Automation-Scope-UI.md). Until then, change the lists in Setup (Ops Guide A9).
+- **To show it in a demo:** follow the [demo script](phases/Phase-41-Demo-Script.md). Each batch's record shows its window in the **Org Automation** section, and the **Automation Snapshots** tab lists every window.
+
+## 16. Run product migration through the Python service
+
+Use the Phase 43 tracking metadata and set `PRODUCT_MIGRATION_ENABLED=true` for the approved org. Send the same
+service bearer token used for other migration endpoints. The Salesforce Products tab is part of Phase 43g.
+
+1. Save the D1 configuration JSON in `Configuration__c` on a batch of type `Product Preview`. Submit
+   `{"batchId":"<preview batch ID>","orgId":"<org ID>","mode":"PREVIEW"}` to `POST /v1/product-migrations`.
+   Review the preview File and confirm `canExecute` before proceeding.
+2. Create a batch of type `Product Migration` and set `Preview_Batch__c` to the reviewed batch. Submit the
+   new batch ID with `mode: EXECUTE` and inspect `D1 Migration Report` after completion.
+3. To resume an interrupted run or retry failed work, resubmit the same execution batch ID with `mode: RETRY`.
+   For `RECOVERY_REQUIRED`, resume or roll back that batch before starting another execution. For
+   `PREVIEW_STALE`, generate a fresh preview. For `SOURCE_CHANGED`, review or roll back the partly applied batch.
+4. To roll back that execution, send `{"orgId":"<org ID>","confirm":true}` to
+   `POST /v1/product-migrations/{batch_id}/rollback`. Review the attached `D1 Rollback Report` for retained records,
+   later edits and any pending refresh.
+
+Use `PRODUCT_REFRESH_ENABLED=true` only with an explicit active decision-table list and an active product snapshot.
+For manual refresh, refresh the relevant pricing and qualification decision tables in Setup, synchronize pricing
+data where applicable, and rebuild the configured product index. The report keeps runtime readiness pending until
+the service can verify both refresh completion and discovery. [Phase 43 configuration and recovery](phases/Phase-43-Product-Migration-D1.md#18-phase-43d-python-preview)

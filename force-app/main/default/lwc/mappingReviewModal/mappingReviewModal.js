@@ -2,6 +2,8 @@
 // tab per RCA object, each a table of CPQ source field -> RCA target field.
 // D-151: built-in rows are read-only. D-152/D-153/D-155: on the five 1:1 object pairs any console user can add a
 // custom mapping (c-mapping-editor), and deactivate or delete a custom row; the service validates and stores it.
+// UI: the tabs and the table are drawn by this component (migration switch, object rail, wired mapping rows); the
+// data, the actions and the Apex calls are the same as before.
 import LightningModal from 'lightning/modal';
 import LightningConfirm from 'lightning/confirm';
 import Toast from 'lightning/toast';
@@ -9,30 +11,6 @@ import getMappings from '@salesforce/apex/MappingReviewController.getMappings';
 import deactivateMapping from '@salesforce/apex/MappingReviewController.deactivateMapping';
 import deleteMapping from '@salesforce/apex/MappingReviewController.deleteMapping';
 import reloadMappings from '@salesforce/apex/MappingReviewController.reloadMappings';
-
-const ROW_ACTIONS = (row, done) => {
-    if (row.origin !== 'custom') {
-        done([{ label: 'Built-in: read-only', name: 'none', disabled: true }]);
-        return;
-    }
-    const actions = [];
-    if (row.active) actions.push({ label: 'Deactivate', name: 'deactivate' });
-    actions.push({ label: 'Delete', name: 'delete' });
-    done(actions);
-};
-
-const COLUMNS = [
-    { label: 'CPQ Source Field', fieldName: 'sourceLabel', wrapText: true },
-    { label: 'RCA Target Field', fieldName: 'targetField', wrapText: true },
-    { label: 'Mapping Description', fieldName: 'descriptionLabel', wrapText: true },
-    { label: 'Kind', fieldName: 'kind', initialWidth: 100 },
-    { label: 'Path', fieldName: 'pathLabel', wrapText: true, initialWidth: 180 },
-    { label: 'Origin', fieldName: 'originLabel', initialWidth: 130 },
-    { label: 'Requested By', fieldName: 'requestedBy', initialWidth: 140 },
-    { label: 'Requested At', fieldName: 'requestedAt', type: 'date', initialWidth: 150,
-        typeAttributes: { year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' } },
-    { type: 'action', typeAttributes: { rowActions: ROW_ACTIONS } }
-];
 
 const message = (e) => (e && e.body && e.body.message) || (e && e.message) || 'Unexpected error';
 
@@ -48,8 +26,31 @@ const descriptionLabel = (r) => {
     return r.description || '';
 };
 
+// presentation only: classes and flags for the wired row
+const decorateRow = (r, n) => {
+    const custom = r.origin === 'custom';
+    const inactive = custom && !r.active;
+    const constantText = r.kind === 'Constant' && r.constantValue !== undefined && r.constantValue !== null ? `"${r.constantValue}"` : '';
+    const constant = constantText !== '';
+    let css = 'mr-row';
+    if (custom) css += ' mr-row--custom';
+    if (inactive) css += ' mr-row--off';
+    if (constant) css += ' mr-row--const';
+    return {
+        isCustom: custom,
+        isConstant: constant,
+        constantText,
+        canDeactivate: custom && r.active,
+        canDelete: custom,
+        rowCss: css,
+        rowStyle: `--i:${Math.min(n, 14)}`,
+        originText: custom ? (inactive ? 'Deactivated' : 'Custom') : 'Built-in',
+        originName: custom ? r.name || '' : '',
+        kindText: r.kind || ''
+    };
+};
+
 export default class MappingReviewModal extends LightningModal {
-    columns = COLUMNS;
     partitions = [];
     loading = true;
     busy = false;
@@ -80,19 +81,24 @@ export default class MappingReviewModal extends LightningModal {
                 ...p,
                 endpointLabel: 'Endpoint ' + p.endpoint,
                 objects: (p.objects || []).map((o) => {
-                    const rows = (o.rows || []).map((r) => ({
+                    const rows = (o.rows || []).map((r, n) => ({
                         ...r,
                         sourceLabel: r.sourceField || '—',
                         pathLabel: (r.paths || []).join(', ') || 'All',
                         originLabel: originLabel(r),
-                        descriptionLabel: descriptionLabel(r)
+                        descriptionLabel: descriptionLabel(r),
+                        ...decorateRow(r, n)
                     }));
                     const custom = rows.filter((r) => r.origin === 'custom').length;
                     return {
                         ...o,
                         rows,
                         sourceLabel: o.sourceObject || '— (no single CPQ object)',
-                        tabLabel: `${o.label} (${rows.length - custom}${custom ? ' + ' + custom : ''})`
+                        tabLabel: `${o.label} (${rows.length - custom}${custom ? ' + ' + custom : ''})`,
+                        builtInCount: rows.length - custom,
+                        customCount: custom,
+                        hasCustom: custom > 0,
+                        hasRows: rows.length > 0
                     };
                 })
             }));
@@ -108,11 +114,61 @@ export default class MappingReviewModal extends LightningModal {
         return p && p.objects.find((o) => o.key === objectKey);
     }
 
+    // ---- view state (same rule as the old tabsets: unknown or empty value shows the first tab)
+    get currentPartition() {
+        return this.partitions.find((p) => p.key === this.activePartition) || this.partitions[0];
+    }
+
+    get currentObject() {
+        const p = this.currentPartition;
+        if (!p) return undefined;
+        return p.objects.find((o) => o.key === this.activeObject) || p.objects[0];
+    }
+
+    get partitionTabs() {
+        const current = this.currentPartition;
+        return this.partitions.map((p) => {
+            const on = current && p.key === current.key;
+            return {
+                key: p.key,
+                label: p.label,
+                selected: on ? 'true' : 'false',
+                css: 'mc-switch__btn' + (on ? ' mc-switch__btn--on' : '')
+            };
+        });
+    }
+
+    get objectTabs() {
+        const p = this.currentPartition;
+        const current = this.currentObject;
+        if (!p) return [];
+        return p.objects.map((o, n) => {
+            const on = current && o.key === current.key;
+            return {
+                ...o,
+                selected: on ? 'true' : 'false',
+                css: 'mr-obj' + (on ? ' mr-obj--on' : ''),
+                style: `--i:${Math.min(n, 10)}`
+            };
+        });
+    }
+
+    // single-item list so the bridge and the rows re-render (and re-animate) when the object changes
+    get currentObjectList() {
+        const o = this.currentObject;
+        return o ? [o] : [];
+    }
+
+    get hasPartitions() {
+        return this.partitions.length > 0;
+    }
+
+    // ---- tab switching (replaces lightning-tab onactive)
     handlePartitionActive(e) {
-        this.activePartition = e.target.value;
+        this.activePartition = e.currentTarget.dataset.key;
     }
     handleObjectActive(e) {
-        this.activeObject = e.target.value;
+        this.activeObject = e.currentTarget.dataset.key;
     }
 
     handleRetry() {
@@ -138,9 +194,10 @@ export default class MappingReviewModal extends LightningModal {
     }
 
     handleAdd(e) {
-        const o = this.findObject(e.target.dataset.partition, e.target.dataset.key);
-        this.activePartition = e.target.dataset.partition;
-        this.activeObject = e.target.dataset.key;
+        const ds = e.currentTarget.dataset;
+        const o = this.findObject(ds.partition, ds.key);
+        this.activePartition = ds.partition;
+        this.activeObject = ds.key;
         this.editor = { pair: o.pair, sourceObject: o.sourceObject, targetObject: o.targetObject };
     }
 
@@ -152,6 +209,15 @@ export default class MappingReviewModal extends LightningModal {
         this.editor = undefined;
         Toast.show({ label: `Mapping ${e.detail.name} added: ${e.detail.targetField}`, variant: 'success' }, this);
         await this.load();
+    }
+
+    // row buttons (replace the datatable row-action menu): same actions, same handler
+    handleRowButton(e) {
+        const ds = e.currentTarget.dataset;
+        const o = this.currentObject;
+        const row = o && o.rows.find((r) => r.key === ds.row);
+        if (!row) return;
+        this.handleRowAction({ detail: { action: { name: ds.action }, row } });
     }
 
     async handleRowAction(e) {

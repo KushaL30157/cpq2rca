@@ -74,6 +74,7 @@ More use cases (retry, delete and re-migrate, product mapping, re-seeding, tests
 | [Phase 19 design](docs/phases/Phase-19-Quote-Migration-Design.md) | Opt-in Python quote migration, field inventory, test fixtures, and reprice reconciliation |
 | [Phase 20 design](docs/phases/Phase-20-Ramped-Bundle-Design.md) | Annual bundles with ramped children, parent price allocation, and native RCA group ramps |
 | [Phase 41 operations guide](docs/phases/Phase-41-Operations-Guide.md) | **Org automation control:** switching validation rules, triggers and flows off around migration batches and back on from a snapshot. Everyday steps and what to do in every failure. Design: [Phase 41](docs/phases/Phase-41-Automation-Control-Design.md); manual restore: [runbook](docs/phases/Phase-41-Restore-Runbook.md) |
+| [Phase 42](docs/phases/Phase-42-Ramps-And-Bundles.md) | **Ramps and bundles for the demo:** real CPQ MDQ ramps in the showcase quotes, ramp contract + amendment (TC-11), ramped bundles migrated flattened (TC-10), editable bundle components on migrated quotes, and the open whole-bundle ramp item |
 | [Quote structure coverage](docs/Quote-Structure-Coverage.md) | Which CPQ quote structures migrate, which are held by rule, and which are not yet covered; test quotes and next-phase candidates |
 | [docs/RCA_Python_Migration_Build_Prompt.md](docs/RCA_Python_Migration_Build_Prompt.md) | The original specification |
 

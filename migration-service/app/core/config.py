@@ -66,6 +66,17 @@ class Settings(BaseSettings):
     # delete / reload endpoints answer 403.
     custom_mappings_enabled: bool = False
 
+    # Phase 43 D1: catalog execution and operator-controlled shared catalog refresh.
+    product_migration_enabled: bool = False
+    product_proration_policy_name: str = "Default Proration Policy"
+    product_bulk_min_rows: int = Field(default=10, ge=1)
+    product_refresh_enabled: bool = False
+    product_decision_tables: list[str] = Field(default_factory=list)
+    product_index_snapshot_id: str = ""
+    product_pricing_sync_origin: str = ""
+    product_pricing_recipe_id: str = ""
+    product_refresh_timeout_s: float = Field(default=120, gt=0)
+
     # Phase 41 (D-170): local copy of each automation snapshot's backup (original.zip, restore plan, snapshot, report).
     # The second copy is a Salesforce File on the snapshot record. The write-ahead journal is data_dir/automation.db.
     automation_backup_dir: Path = SERVICE_ROOT / "data" / "automation"

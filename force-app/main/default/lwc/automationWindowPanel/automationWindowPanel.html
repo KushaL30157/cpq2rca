@@ -1,30 +1,35 @@
 <template>
     <template lwc:if={window}>
         <div class={boxClass} role="status">
-            <div class="slds-grid slds-grid_vertical-align-center">
-                <div class="slds-col">
-                    <p class="slds-text-heading_small">
-                        <lightning-icon icon-name={iconName} size="x-small" class="slds-m-right_x-small"></lightning-icon>
-                        {headline}
-                    </p>
-                    <p class="slds-m-top_xx-small">{detailLine}</p>
-                    <p lwc:if={window.error} class="slds-m-top_xx-small slds-text-color_error">{window.error}</p>
+            <div class="mc-alert__row">
+                <span class="mc-alert__icon" aria-hidden="true">
+                    <span class="ico" style={iconStyle}></span>
+                </span>
+                <div class="mc-alert__text">
+                    <p class="aw-headline">{headline}</p>
+                    <p class="aw-detail">{detailLine}</p>
+                    <p lwc:if={window.error} class="aw-error">{window.error}</p>
                 </div>
-                <div class="slds-col slds-no-flex">
-                    <lightning-button label="Details" variant="base" onclick={toggleDetails} class="slds-m-right_small"></lightning-button>
-                    <lightning-button lwc:if={window.canRestore} label="Restore now" variant={restoreVariant}
-                        onclick={handleRestore} disabled={busy}></lightning-button>
+                <div class="aw-actions">
+                    <button type="button" class="mc-btn mc-btn--quiet" aria-expanded={detailsExpanded} onclick={toggleDetails}>{detailsLabel}</button>
+                    <button lwc:if={window.canRestore} type="button" class={restoreClass} onclick={handleRestore} disabled={busy}>
+                        <span class="ico" style="--ico: var(--i-b-arrows-counter-clockwise)"></span>Restore now
+                    </button>
                 </div>
             </div>
             <template lwc:if={showDetails}>
-                <table class="slds-table slds-table_cell-buffer slds-table_bordered slds-m-top_small">
-                    <thead><tr><th>Type</th><th>Automation</th><th>State</th><th>Note</th></tr></thead>
-                    <tbody>
-                        <template for:each={window.components} for:item="c">
-                            <tr key={c.name}><td>{c.type}</td><td>{c.name}</td><td>{c.state}</td><td>{c.error}</td></tr>
-                        </template>
-                    </tbody>
-                </table>
+                <div class="mc-table-wrap aw-details">
+                    <table class="mc-table">
+                        <thead>
+                            <tr><th scope="col">Type</th><th scope="col">Automation</th><th scope="col">State</th><th scope="col">Note</th></tr>
+                        </thead>
+                        <tbody>
+                            <template for:each={window.components} for:item="c">
+                                <tr key={c.name}><td>{c.type}</td><td>{c.name}</td><td>{c.state}</td><td>{c.error}</td></tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
             </template>
         </div>
     </template>

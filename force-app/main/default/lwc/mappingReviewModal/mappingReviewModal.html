@@ -1,73 +1,238 @@
 <template>
-    <lightning-modal-header label="Review Mapping: CPQ → RCA fields"></lightning-modal-header>
     <lightning-modal-body>
+        <header class="mm-head">
+            <span class="mm-head__icon mr-mark" aria-hidden="true">
+                <svg class="mr-mark__svg" viewBox="0 0 40 40" focusable="false">
+                    <path class="mr-mark__wire mr-mark__wire--a" d="M9 10 C 20 10, 20 20, 31 20"></path>
+                    <path class="mr-mark__wire mr-mark__wire--b" d="M9 20 C 20 20, 20 30, 31 30"></path>
+                    <path class="mr-mark__wire mr-mark__wire--c" d="M9 30 C 20 30, 20 10, 31 10"></path>
+                    <circle class="mr-mark__src" cx="7" cy="10" r="2.6"></circle>
+                    <circle class="mr-mark__src" cx="7" cy="20" r="2.6"></circle>
+                    <circle class="mr-mark__src" cx="7" cy="30" r="2.6"></circle>
+                    <rect class="mr-mark__dst" x="30.5" y="7.5" width="5" height="5" rx="1.4"></rect>
+                    <rect class="mr-mark__dst" x="30.5" y="17.5" width="5" height="5" rx="1.4"></rect>
+                    <rect class="mr-mark__dst" x="30.5" y="27.5" width="5" height="5" rx="1.4"></rect>
+                </svg>
+            </span>
+            <div class="mm-head__titles">
+                <p class="mc-eyebrow">Setup · Field mapping</p>
+                <h2 class="mm-head__title">Review mapping: CPQ → RCA fields</h2>
+            </div>
+        </header>
+
         <template lwc:if={loading}>
-            <div class="slds-is-relative slds-p-around_xx-large"><lightning-spinner alternative-text="Loading mapping" size="medium"></lightning-spinner></div>
+            <div class="mr-loading" role="status">
+                <div class="mr-loading__lanes" aria-hidden="true">
+                    <span class="mr-loading__lane"></span>
+                    <span class="mr-loading__lane"></span>
+                    <span class="mr-loading__lane"></span>
+                </div>
+                <p class="mr-loading__text">Reading the field mapping…</p>
+            </div>
         </template>
         <template lwc:elseif={errorMessage}>
-            <div class="slds-notify slds-notify_alert slds-alert_error slds-m-bottom_small" role="alert">
-                <h2>{errorMessage}</h2>
+            <div class="mc-alert mc-alert--error" role="alert">
+                <span class="mc-alert__icon" aria-hidden="true"><span class="ico" style="--ico: var(--i-x-circle)"></span></span>
+                <h2 class="mc-alert__text">{errorMessage}</h2>
+                <button type="button" class="mc-btn" onclick={handleRetry}>Retry</button>
             </div>
-            <lightning-button label="Retry" icon-name="utility:refresh" onclick={handleRetry}></lightning-button>
         </template>
         <template lwc:elseif={editor}>
             <c-mapping-editor pair={editor.pair} source-object={editor.sourceObject} target-object={editor.targetObject}
                 onsaved={handleSaved} oncancel={handleEditorCancel}></c-mapping-editor>
         </template>
         <template lwc:else>
-            <div class="slds-grid slds-grid_vertical-align-center slds-m-bottom_small">
-                <p class="slds-col slds-text-body_small slds-text-color_weak">
-                    Every field the migration writes, per migration (service endpoint) and RCA object. Built-in rows come from
-                    the migration service code and are read-only. Custom rows add fields the built-in mapping doesn't write.
-                </p>
+            <!-- toolbar: migration switch, intro, custom-mapping controls -->
+            <div class="mr-toolbar">
+                <div class="mr-toolbar__main">
+                    <template lwc:if={hasPartitions}>
+                        <div class="mc-control">
+                            <span class="mc-control__label">Migration</span>
+                            <div class="mc-switch" role="tablist" aria-label="Migration">
+                                <template for:each={partitionTabs} for:item="t">
+                                    <button key={t.key} type="button" role="tab" class={t.css} aria-selected={t.selected}
+                                        data-key={t.key} onclick={handlePartitionActive}>{t.label}</button>
+                                </template>
+                            </div>
+                        </div>
+                    </template>
+                    <p class="mr-toolbar__intro">
+                        Every field the migration writes, per migration (service endpoint) and RCA object. Built-in rows come from
+                        the migration service code and are read-only. Custom rows add fields the built-in mapping doesn't write.
+                    </p>
+                </div>
                 <template lwc:if={customEnabled}>
-                    <lightning-input class="slds-col_bump-left slds-m-left_medium" type="toggle" label="Show deactivated"
-                        message-toggle-active="" message-toggle-inactive="" checked={includeInactive} onchange={handleInactive}></lightning-input>
-                    <lightning-button class="slds-m-left_small" label="Reload" icon-name="utility:refresh"
-                        title="Re-read the custom mappings from Salesforce into the service" onclick={handleReload} disabled={busy}></lightning-button>
+                    <div class="mr-toolbar__side">
+                        <label class="mr-toggle">
+                            <input type="checkbox" class="mr-toggle__input" checked={includeInactive} onchange={handleInactive} />
+                            <span class="mr-toggle__track" aria-hidden="true"><span class="mr-toggle__knob"></span></span>
+                            <span class="mr-toggle__label">Show deactivated</span>
+                        </label>
+                        <button type="button" class="mc-btn" title="Re-read the custom mappings from Salesforce into the service"
+                            onclick={handleReload} disabled={busy}>
+                            <span class="ico" style="--ico: var(--i-arrows-clockwise)"></span>Reload
+                        </button>
+                    </div>
                 </template>
             </div>
+
             <template lwc:if={customError}>
-                <div class="slds-notify slds-notify_alert slds-alert_warning slds-m-bottom_small" role="alert">{customError}</div>
-            </template>
-            <template lwc:if={customDisabled}>
-                <div class="slds-text-body_small slds-text-color_weak slds-m-bottom_small">
-                    Custom mappings are switched off on the migration service (CUSTOM_MAPPINGS_ENABLED).
+                <div class="mc-alert mc-alert--warn gap-bottom" role="alert">
+                    <span class="mc-alert__icon" aria-hidden="true"><span class="ico" style="--ico: var(--i-warning-diamond)"></span></span>
+                    <p class="mc-alert__text">{customError}</p>
                 </div>
             </template>
-            <lightning-tabset active-tab-value={activePartition}>
-                <template for:each={partitions} for:item="p">
-                    <lightning-tab key={p.key} label={p.label} value={p.key} onactive={handlePartitionActive}>
-                        <div class="slds-m-bottom_small">
-                            <lightning-badge label={p.endpointLabel}></lightning-badge>
-                            <span class="slds-m-left_small slds-text-body_small">{p.description}</span>
-                        </div>
-                        <lightning-tabset variant="scoped" active-tab-value={activeObject}>
-                            <template for:each={p.objects} for:item="o">
-                                <lightning-tab key={o.key} label={o.tabLabel} value={o.key} onactive={handleObjectActive}>
-                                    <div class="slds-grid slds-grid_vertical-align-center slds-m-bottom_x-small">
-                                        <p class="slds-col slds-text-body_small">
-                                            <strong>CPQ:</strong> {o.sourceLabel} &nbsp;→&nbsp; <strong>RCA:</strong> {o.targetObject}
-                                        </p>
-                                        <template lwc:if={o.editable}>
-                                            <lightning-button class="slds-col_bump-left" variant="brand" label="Add Mapping" icon-name="utility:add"
-                                                data-key={o.key} data-partition={p.key} onclick={handleAdd}></lightning-button>
-                                        </template>
-                                    </div>
-                                    <div style="height: 55vh">
-                                        <lightning-datatable key-field="key" data={o.rows} columns={columns}
-                                            hide-checkbox-column wrap-text-max-lines="4" column-widths-mode="auto"
-                                            onrowaction={handleRowAction}></lightning-datatable>
-                                    </div>
-                                </lightning-tab>
+            <template lwc:if={customDisabled}>
+                <p class="mr-note">Custom mappings are switched off on the migration service (CUSTOM_MAPPINGS_ENABLED).</p>
+            </template>
+
+            <template lwc:if={currentPartition}>
+                <p class="mr-endpoint">
+                    <span class="mr-endpoint__tag">{currentPartition.endpointLabel}</span>
+                    <span class="mr-endpoint__text">{currentPartition.description}</span>
+                </p>
+
+                <div class="mr-layout">
+                    <!-- object rail (replaces the scoped object tabset) -->
+                    <nav class="mr-rail" aria-label="RCA objects">
+                        <p class="mr-rail__label">RCA objects</p>
+                        <ul class="mr-rail__list" role="tablist" aria-orientation="vertical">
+                            <template for:each={objectTabs} for:item="o">
+                                <li key={o.key} class="mr-rail__item" style={o.style}>
+                                    <button type="button" role="tab" class={o.css} aria-selected={o.selected}
+                                        title={o.tabLabel} data-key={o.key} onclick={handleObjectActive}>
+                                        <span class="mr-obj__port" aria-hidden="true"></span>
+                                        <span class="mr-obj__name">{o.label}</span>
+                                        <span class="mr-obj__count">
+                                            {o.builtInCount}<template lwc:if={o.hasCustom}><span class="mr-obj__plus">+{o.customCount}</span></template>
+                                        </span>
+                                    </button>
+                                </li>
                             </template>
-                        </lightning-tabset>
-                    </lightning-tab>
-                </template>
-            </lightning-tabset>
+                        </ul>
+                    </nav>
+
+                    <template for:each={currentObjectList} for:item="o">
+                        <section key={o.key} class="mr-stage" aria-label={o.label}>
+                            <!-- bridge: CPQ object wired to RCA object -->
+                            <div class="mr-bridge">
+                                <div class="mr-node mr-node--src">
+                                    <span class="mr-node__side">CPQ</span>
+                                    <span class="mr-node__name" title={o.sourceLabel}>{o.sourceLabel}</span>
+                                </div>
+                                <div class="mr-bridge__wire" aria-hidden="true">
+                                    <span class="mr-bridge__track"></span>
+                                    <span class="mr-bridge__packet"></span>
+                                    <span class="mr-bridge__packet mr-bridge__packet--2"></span>
+                                    <span class="mr-bridge__packet mr-bridge__packet--3"></span>
+                                    <span class="mr-bridge__count">
+                                        <strong>{o.builtInCount}</strong> built-in<template lwc:if={o.hasCustom}> · <strong>{o.customCount}</strong> custom</template>
+                                    </span>
+                                </div>
+                                <div class="mr-node mr-node--dst">
+                                    <span class="mr-node__side">RCA</span>
+                                    <span class="mr-node__name" title={o.targetObject}>{o.targetObject}</span>
+                                </div>
+                                <template lwc:if={o.editable}>
+                                    <button type="button" class="mc-btn mc-btn--primary mr-bridge__add"
+                                        data-key={o.key} data-partition={currentPartition.key} onclick={handleAdd}>
+                                        <span class="ico mr-ico-plus"></span>Add Mapping
+                                    </button>
+                                </template>
+                            </div>
+
+                            <!-- wired mapping rows (replaces c-migration-table) -->
+                            <div class="mr-board" role="table" aria-label="Field mapping">
+                                <div class="mr-head" role="row">
+                                    <span role="columnheader">CPQ Source Field</span>
+                                    <span role="columnheader" class="mr-head__wire"><span class="slds-assistive-text">Maps to</span></span>
+                                    <span role="columnheader">RCA Target Field</span>
+                                    <span role="columnheader">Mapping Description</span>
+                                    <span role="columnheader">Kind</span>
+                                    <span role="columnheader">Path</span>
+                                    <span role="columnheader">Origin</span>
+                                    <span role="columnheader">Requested</span>
+                                    <span role="columnheader"><span class="slds-assistive-text">Actions</span></span>
+                                </div>
+                                <template lwc:if={o.hasRows}>
+                                    <template for:each={o.rows} for:item="r">
+                                        <div key={r.key} class={r.rowCss} style={r.rowStyle} role="row">
+                                            <div class="mr-cell mr-cell--src" role="cell">
+                                                <span class="mr-port mr-port--src" aria-hidden="true"></span>
+                                                <template lwc:if={r.isConstant}>
+                                                    <span class="mr-field">
+                                                        <span class="mr-field__hint">Constant value</span>
+                                                        <span class="mr-field__name mr-field__name--literal">{r.constantText}</span>
+                                                    </span>
+                                                </template>
+                                                <template lwc:else>
+                                                    <span class="mr-field"><span class="mr-field__name">{r.sourceLabel}</span></span>
+                                                </template>
+                                            </div>
+                                            <div class="mr-cell mr-cell--wire" role="cell" aria-hidden="true">
+                                                <span class="mr-wire">
+                                                    <span class="mr-wire__line"></span>
+                                                    <span class="mr-wire__flow"></span>
+                                                    <span class="mr-wire__head"></span>
+                                                </span>
+                                            </div>
+                                            <div class="mr-cell mr-cell--dst" role="cell">
+                                                <span class="mr-port mr-port--dst" aria-hidden="true"></span>
+                                                <span class="mr-field"><span class="mr-field__name">{r.targetField}</span></span>
+                                            </div>
+                                            <div class="mr-cell mr-cell--desc" role="cell">{r.descriptionLabel}</div>
+                                            <div class="mr-cell mr-cell--meta" role="cell">{r.kindText}</div>
+                                            <div class="mr-cell mr-cell--meta" role="cell">{r.pathLabel}</div>
+                                            <div class="mr-cell mr-cell--origin" role="cell" title={r.originLabel}>
+                                                <span class="mr-origin">{r.originText}</span>
+                                                <template lwc:if={r.originName}><span class="mr-origin__name">{r.originName}</span></template>
+                                            </div>
+                                            <div class="mr-cell mr-cell--meta" role="cell">
+                                                <template lwc:if={r.requestedBy}><span class="mr-req__by">{r.requestedBy}</span></template>
+                                                <template lwc:if={r.requestedAt}>
+                                                    <lightning-formatted-date-time class="mr-req__at" value={r.requestedAt} year="numeric"
+                                                        month="short" day="2-digit" hour="2-digit" minute="2-digit"></lightning-formatted-date-time>
+                                                </template>
+                                            </div>
+                                            <div class="mr-cell mr-cell--act" role="cell">
+                                                <template lwc:if={r.isCustom}>
+                                                    <template lwc:if={r.canDeactivate}>
+                                                        <button type="button" class="mr-act" title="Deactivate" aria-label="Deactivate"
+                                                            data-row={r.key} data-action="deactivate" onclick={handleRowButton}>
+                                                            <span class="ico mr-ico-pause"></span>
+                                                        </button>
+                                                    </template>
+                                                    <template lwc:if={r.canDelete}>
+                                                        <button type="button" class="mr-act mr-act--danger" title="Delete" aria-label="Delete"
+                                                            data-row={r.key} data-action="delete" onclick={handleRowButton}>
+                                                            <span class="ico mr-ico-trash"></span>
+                                                        </button>
+                                                    </template>
+                                                </template>
+                                                <template lwc:else>
+                                                    <span class="mr-lock" title="Built-in: read-only">
+                                                        <span class="ico" style="--ico: var(--i-lock-key)"></span>
+                                                        <span class="slds-assistive-text">Built-in: read-only</span>
+                                                    </span>
+                                                </template>
+                                            </div>
+                                        </div>
+                                    </template>
+                                </template>
+                                <template lwc:else>
+                                    <div class="mr-empty">
+                                        <span class="mr-empty__wire" aria-hidden="true"></span>
+                                        <p class="mr-empty__title">No fields mapped on this object yet</p>
+                                    </div>
+                                </template>
+                            </div>
+                        </section>
+                    </template>
+                </div>
+            </template>
         </template>
+        <div class="mm-foot">
+            <button type="button" class="mc-btn mc-btn--primary" onclick={handleClose}>Close</button>
+        </div>
     </lightning-modal-body>
-    <lightning-modal-footer>
-        <lightning-button label="Close" onclick={handleClose}></lightning-button>
-    </lightning-modal-footer>
 </template>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ValidationRule xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>MIGTEST_Sample_Contact_VR</fullName>
+    <active>true</active>
+    <description>Phase 44 sample (test only). Blocks a Contact save only when Department is MIGTEST_BLOCK. Safe to delete.</description>
+    <errorConditionFormula>Department = &apos;MIGTEST_BLOCK&apos;</errorConditionFormula>
+    <errorDisplayField>Department</errorDisplayField>
+    <errorMessage>MIGTEST sample validation rule (Contact): Department cannot be MIGTEST_BLOCK.</errorMessage>
+</ValidationRule>

@@ -63,15 +63,28 @@ def mdq_series(d: Discovery) -> dict[str, list[dict]]:
     return series
 
 
+RAMP_AMEND_ACTIONS = {"Quantity Increase", "Quantity Decrease"}
+
+
 def _mdq_rules(d: Discovery) -> list[Blocker]:
-    """D-141 / D-142: whole contiguous years, numbered 1..n, one product per series, flat direct bundle parent only, and
-    no committed amendments on an MDQ contract."""
+    """D-141 / D-142: whole contiguous years, numbered 1..n, one product per series, flat direct bundle parent only.
+    Phase 42 (D-184): committed amendments may change the quantity of existing segments (each CPQ amendment line revises
+    one segment line); a new MDQ series added by an amendment stays blocked."""
+    out: list[Blocker] = []
+    for o in d.amendment_orders:
+        if o["Status"] != "Activated":
+            continue
+        for ln in d.lines_of(o["Id"]):
+            if ln.get("SBQQ__SegmentIndex__c") is None and not ln.get("SBQQ__SegmentKey__c"):
+                continue
+            action = ln.get("SBQQ__ContractAction__c")
+            if not ln.get("SBQQ__RevisedOrderProduct__c") or action not in RAMP_AMEND_ACTIONS:
+                out.append((codes.MDQ_AMENDMENT_NOT_SUPPORTED,
+                            f"Amendment order #{o['OrderNumber']}: MDQ line {ln['Id']} ({action or 'New'}) is not a quantity "
+                            "change of an existing ramp segment (D-184)"))
     series = mdq_series(d)
     if not series:
-        return []
-    out: list[Blocker] = []
-    if any(o["Status"] == "Activated" for o in d.amendment_orders):
-        out.append((codes.MDQ_AMENDMENT_NOT_SUPPORTED, "MDQ contract with committed amendments (D-141)"))
+        return out
     by_id = {line["Id"]: line for line in d.lines}
     for key, lines in series.items():
         code = (lines[0].get("Product2") or {}).get("ProductCode")
@@ -87,10 +100,12 @@ def _mdq_rules(d: Discovery) -> list[Blocker]:
                 out.append((codes.MDQ_SEGMENT_NOT_SUPPORTED, f"Series {key} ({code}): segments are not contiguous"))
         parent = by_id.get(lines[0].get("SBQQ__RequiredBy__c"))
         if parent:
-            # Gate G3 (D-143): RCA refuses ramp fields on a bundle parent on a direct order ("You can't ramp products that
-            # aren't rampable"). Ramped bundles wait for the quote fallback (backlog B33); plan.py keeps the per-year shape.
-            out.append((codes.RAMPED_BUNDLE_NOT_SUPPORTED,
-                        f"Series {key} ({code}) is part of a bundle; ramped bundles need the RCA quote route (B33)"))
+            # D-143: RCA refuses any ramp line inside a bundle on an order (G3, and spike P42: "The selected bundle line item
+            # isn't valid for a ramp deal"). Phase 42 (D-185, your decision): the bundle is FLATTENED (plan.py): parent,
+            # MDQ ramp and siblings become standalone lines. Amendments on a flattened bundle are not covered yet.
+            if any(o["Status"] == "Activated" for o in d.amendment_orders):
+                out.append((codes.RAMPED_BUNDLE_NOT_SUPPORTED,
+                            f"Series {key} ({code}) is part of a bundle and the contract has amendments (D-185)"))
             if parent.get("SBQQ__RequiredBy__c") or parent.get("SBQQ__SegmentKey__c"):
                 out.append((codes.MDQ_SEGMENT_NOT_SUPPORTED, f"Series {key} ({code}): nested or segmented bundle parent"))
             elif parent["ServiceDate"] != lines[0]["ServiceDate"] or parent.get("EndDate") != lines[-1].get("EndDate"):

@@ -9,9 +9,9 @@ const link = (id) => (id ? '/' + id : null);
 const message = (e) => (e && e.body && e.body.message) || (e && e.message) || 'Unexpected error';
 
 const badgeClass = (status) => {
-    if (status === 'Succeeded') return 'slds-badge slds-theme_success';
-    if (status === 'Failed' || status === 'Dispatch Failed') return 'slds-badge slds-theme_error';
-    return 'slds-badge';
+    if (status === 'Succeeded') return 'mc-pill mc-pill--success';
+    if (status === 'Failed' || status === 'Dispatch Failed') return 'mc-pill mc-pill--error';
+    return 'mc-pill mc-pill--neutral';
 };
 
 const KIND = {

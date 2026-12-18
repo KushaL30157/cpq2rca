@@ -24,6 +24,6 @@ AMENDMENT_ON_ONE_TIME = "AMENDMENT_ON_ONE_TIME"                 # Phase 30: quan
 RECONCILE_MISMATCH = "RECONCILE_MISMATCH"                       # Phase 30: RCA asset timeline differs from CPQ
 MISSING_BILL_TO_CONTACT = "MISSING_BILL_TO_CONTACT"             # RCA needs a bill-to contact to activate an order (D-138)
 MDQ_SEGMENT_NOT_SUPPORTED = "MDQ_SEGMENT_NOT_SUPPORTED"         # Phase 31 (D-142): not whole contiguous years, mixed products, nested
-MDQ_AMENDMENT_NOT_SUPPORTED = "MDQ_AMENDMENT_NOT_SUPPORTED"     # Phase 31 (D-141): MDQ contract with committed amendments
+MDQ_AMENDMENT_NOT_SUPPORTED = "MDQ_AMENDMENT_NOT_SUPPORTED"     # D-141, narrowed by Phase 42 (D-184): an amendment that adds an MDQ series or cancels a segment
 RAMP_NOT_ENABLED = "RAMP_NOT_ENABLED"                           # Phase 31: target RCA product can't ramp (CanRamp = false)
 RAMPED_BUNDLE_NOT_SUPPORTED = "RAMPED_BUNDLE_NOT_SUPPORTED"     # Phase 31 G3 (D-143): a bundle parent can't carry ramp fields on an order

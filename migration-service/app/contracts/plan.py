@@ -7,7 +7,7 @@ terms (partial term, D-109) is blocked rather than repriced.
 import hashlib
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from decimal import ROUND_DOWN, Decimal
+from decimal import Decimal
 
 from app.contracts import codes
 from app.contracts.discover import Discovery
@@ -162,6 +162,9 @@ def _seg(source: str) -> str:
     return "SEG" + hashlib.sha1(source.encode()).hexdigest()[:12]
 
 
+RAMP_SEGMENT_FIELDS = ("RampIdentifier", "SegmentIdentifier", "SegmentType", "SegmentName", "IsPrimarySegment")
+
+
 def _ramp_fields(rdi: str, source: str, year: int, start: str, end: str) -> dict:
     return {"RampIdentifier": rdi, "SegmentIdentifier": _seg(source), "SegmentType": "Yearly", "SegmentName": f"Year {year}",
             "IsPrimarySegment": year == 1, "ServiceDate": start, "EndDate": end, "PricingTermCount": 1}
@@ -169,17 +172,16 @@ def _ramp_fields(rdi: str, source: str, year: int, start: str, end: str) -> dict
 
 def _apply_ramps(d: Discovery, cat: Catalog, lines: list[dict]) -> tuple[list[dict], list[Blocker]]:
     """Phase 31 (D-140): every CPQ MDQ series becomes an RCA ramp schedule. Each segment line keeps its CPQ line and
-    gets RampIdentifier (per series) / SegmentIdentifier (per line) / Yearly / "Year n". For a ramped bundle the flat
-    parent and flat recurring siblings are repeated per year (RCA group ramp, Phase 20) with the whole-term amount split
-    in whole cents, remainder in the last year (D-105); year n of each child relates to year n of the parent.
-    Copies beyond year 1 have no legacy key; the loader finds them again by "ramp:<RampIdentifier>:<SegmentName>"."""
+    gets RampIdentifier (per series) / SegmentIdentifier (per line) / Yearly / "Year n".
+    Phase 42 (D-185, your decision): RCA refuses any ramp line inside a bundle on an order (D-143, spike P42), so a
+    ramped bundle is FLATTENED: the parent and every component of it become standalone lines (no parent, so no
+    OrderItemRelationship); the MDQ child stays a real ramp. Each line keeps its CPQ amount. Lines flattened this way
+    carry "flattenedFrom" = the CPQ bundle parent line, for the mapping snapshot."""
     series = mdq_series(d)
     if not series:
         return lines, []
     by_source = {ln["source"]: ln for ln in lines}
     blockers: list[Blocker] = []
-    out = list(lines)
-    expanded_parents: set[str] = set()
     for key, segs in series.items():
         rdi = _rdi(d.contract_id, key)
         for year, src in enumerate(segs, start=1):
@@ -190,53 +192,13 @@ def _apply_ramps(d: Discovery, cat: Catalog, lines: list[dict]) -> tuple[list[di
             ln["record"].update(_ramp_fields(rdi, ln["source"], year, src["ServiceDate"], src["EndDate"]))
             ln["key"] = ln["source"]
         parent_id = segs[0].get("SBQQ__RequiredBy__c")
-        if parent_id and parent_id in by_source and parent_id not in expanded_parents:
-            expanded_parents.add(parent_id)
-            years = [(sg["ServiceDate"], sg["EndDate"]) for sg in segs]
-            flat = [by_source[parent_id]] + [x for x in lines if x["parent"] == parent_id and x["source"] not in {sg["Id"] for sg in segs}
-                                             and "RampIdentifier" not in x["record"]]
-            copies_of: dict[str, list[dict]] = {}
-            for ln in flat:
-                if ln is not by_source[parent_id] and not cat.products.get(_cpq_product(d, ln["source"]), {}).get("canRamp"):
-                    blockers.append((codes.RAMP_NOT_ENABLED, f"{ln['code']}: the RCA product can't ramp (CanRamp = false)"))
-                    continue
-                qty = Decimal(str(ln["record"]["Quantity"]))
-                total = ln["expectedTotal"]
-                base = (total / len(years)).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
-                amounts = [base] * (len(years) - 1) + [total - base * (len(years) - 1)]
-                rdi_flat = _rdi(d.contract_id, ln["source"])
-                copies = []
-                for year, ((start, end), amount) in enumerate(zip(years, amounts), start=1):
-                    unit = amount / qty
-                    if unit.quantize(Decimal("0.01")) != unit:
-                        blockers.append((codes.MDQ_SEGMENT_NOT_SUPPORTED, f"{ln['code']}: {amount} per year is not a whole cent per unit"))
-                        break
-                    source = ln["source"] if year == 1 else f"{ln['source']}#{year}"
-                    record = {**ln["record"], **_ramp_fields(rdi_flat, source, year, start, end), "UnitPrice": float(unit)}
-                    if year > 1:
-                        record.pop("Legacy_CPQ_Order_Item__c", None)
-                    copies.append({**ln, "source": source, "record": record, "expectedTotal": amount,
-                                   "key": source if year == 1 else f"ramp:{rdi_flat}:Year {year}"})
-                copies_of[ln["source"]] = copies
-            if blockers:
-                break
-            parent_copies = copies_of.get(parent_id, [])
-            for ln_source, copies in copies_of.items():
-                out = [x for x in out if x["source"] != ln_source] + copies
-                if ln_source != parent_id:
-                    for year, c in enumerate(copies):
-                        c["parent"] = parent_copies[year]["source"]
-                else:
-                    for c in copies:
-                        c["parent"] = None
-            for year, sg in enumerate(segs):
-                seg_line = next(x for x in out if x["source"] == sg["Id"])
-                seg_line["parent"] = parent_copies[year]["source"] if parent_copies else seg_line["parent"]
-    return out, blockers
-
-
-def _cpq_product(d: Discovery, line_id: str) -> str | None:
-    return next((x["Product2Id"] for x in d.lines if x["Id"] == line_id), None)
+        if parent_id and parent_id in by_source:
+            for ln in lines:
+                if ln["parent"] == parent_id:
+                    ln["parent"] = None
+                    ln["flattenedFrom"] = parent_id
+            by_source[parent_id]["flattenedFrom"] = parent_id
+    return lines, blockers
 
 
 def _whole_months(start: str, end: str | None) -> int | None:
@@ -309,6 +271,10 @@ def build_amendment_plans(d: Discovery, events: list[AmendmentEvent], cat: Catal
     end_of = {ln["source"]: ln["record"].get("EndDate") for ln in initial.lines}
     product_of = {line["Id"]: line["Product2Id"] for line in d.lines}
     qty_of = {ln["source"]: ln["record"]["Quantity"] for ln in initial.lines}
+    # Phase 42 (D-184): an MDQ segment's entitlement root -> its ramp fields. A change of that segment is an Amend line on
+    # the series' asset carrying the same fields; RCA then splits that year at the change date (spike P42, TC-11 shape).
+    ramp_of = {ln["source"]: {k: ln["record"][k] for k in RAMP_SEGMENT_FIELDS}
+               for ln in initial.lines if "RampIdentifier" in ln["record"]}
     party = {k: v for k, v in initial.order.items() if k in ADDRESS_FIELDS or k == "BillToContactId"}
     plans, blockers = [], []
     for event in events:
@@ -317,6 +283,9 @@ def build_amendment_plans(d: Discovery, events: list[AmendmentEvent], cat: Catal
             target = cat.products.get(ch.product)
             if not target or not target["pbe"]:
                 blockers.append((codes.UNMAPPED_PRODUCT, f"{ch.code}: no unique active RCA product, default selling model and price book entry"))
+                continue
+            if ch.root in ramp_of and ch.kind == "cancel":
+                blockers.append((codes.MDQ_AMENDMENT_NOT_SUPPORTED, f"{ch.code}: cancellation of a ramp segment (D-184)"))
                 continue
             recurring = target["modelType"] != "OneTime"
             record = {"Product2Id": target["id"], "PricebookEntryId": target["pbe"], "ServiceDate": ch.service,
@@ -341,6 +310,7 @@ def build_amendment_plans(d: Discovery, events: list[AmendmentEvent], cat: Catal
                               PeriodBoundary="Anniversary")
             if pin_cpq_total:
                 record.update(pin_fields(ch.cpq_total, ch.delta))
+            record.update(ramp_of.get(ch.root, {}))
             qty_of[ch.root] = qty_of.get(ch.root, 0) + ch.delta
             lines.append({"source": ch.source, "kind": ch.kind, "root": ch.root, "code": target["code"], "record": record,
                           "expectedTotal": Decimal(str(ch.cpq_total)), "parent": ch.parent})

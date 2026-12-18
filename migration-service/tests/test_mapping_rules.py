@@ -64,9 +64,9 @@ def test_valid_field_copy_and_its_snapshot():
     assert r.resolved["target"]["name"] == "Description" and r.resolved["source"]["type"] == "textarea"
 
 
-def test_only_the_five_pairs():
+def test_only_supported_pairs():
     assert rules_of(run(source="X", pair="quote_line_group")) == {"PAIR"}
-    assert set(rules.PAIRS) == {"quote", "quote_line", "contract", "order", "order_item"}
+    assert set(rules.PAIRS) == {"quote", "quote_line", "contract", "order", "order_item", "product"}
 
 
 def test_target_must_exist_and_be_visible():

@@ -33,6 +33,7 @@ PAIRS: dict[str, Pair] = {p.key: p for p in (
     Pair("contract", "Contract to Contract", "contract", "Contract", "Contract", "Contract"),
     Pair("order", "Order to Order", "contract", "Contract", "Order", "Order"),
     Pair("order_item", "OrderItem to OrderItem", "contract", "Contract", "OrderItem", "OrderItem"),
+    Pair("product", "Product2 to Product2", "product", "Product", "Product2", "Product2"),
 )}
 PAIR_BY_PICKLIST = {p.picklist: p for p in PAIRS.values()}
 
@@ -123,6 +124,8 @@ def target_reserved_reason(pair: Pair, meta: dict) -> str | None:
     name = meta.get("name", "")
     if name in builtin_targets(pair):
         return "the built-in mapping already writes it"
+    if pair.key == "product" and not name.endswith("__c"):
+        return "only custom Product2 fields can be added"
     if name in RESERVED_FIELDS:
         return "it is a system, pricing or lifecycle field"
     if name.startswith(RESERVED_PREFIXES):

@@ -1,18 +1,29 @@
 <template>
-    <lightning-modal-header label={title}></lightning-modal-header>
     <lightning-modal-body>
+        <header class="mm-head">
+            <span class="mm-head__icon" aria-hidden="true"><span class="ico" style="--ico: var(--i-tree-structure)"></span></span>
+            <div class="mm-head__titles">
+                <p class="mc-eyebrow">CPQ contract · Family</p>
+                <h2 class="mm-head__title">{title}</h2>
+            </div>
+        </header>
         <template lwc:if={loading}>
             <div class="slds-is-relative slds-p-around_xx-large"><lightning-spinner alternative-text="Loading the contract family" size="medium"></lightning-spinner></div>
         </template>
         <template lwc:elseif={errorMessage}>
-            <div class="slds-notify slds-notify_alert slds-alert_error slds-m-bottom_small" role="alert">
-                <h2>{errorMessage}</h2>
+            <div class="mc-alert mc-alert--error" role="alert">
+                <span class="mc-alert__icon" aria-hidden="true"><span class="ico" style="--ico: var(--i-x-circle)"></span></span>
+                <h2 class="mc-alert__text">{errorMessage}</h2>
+                <button type="button" class="mc-btn" onclick={handleRetry}>Retry</button>
             </div>
-            <lightning-button label="Retry" icon-name="utility:refresh" onclick={handleRetry}></lightning-button>
         </template>
         <template lwc:else>
             <div class="summary">
-                <div>
+                <div class="summary-head">
+                    <span class="mc-panel__icon" aria-hidden="true"><span class="ico" style="--ico: var(--i-signature)"></span></span>
+                    <p class="mc-eyebrow">Contract family · oldest first</p>
+                </div>
+                <div class="summary-line">
                     CPQ contract <a href={header.contractUrl} target="_blank">{header.contractNumber}</a>
                     · Account <a href={header.accountUrl} target="_blank">{header.accountName}</a>
                     · {header.dates} · {header.size}
@@ -78,8 +89,8 @@
                 </template>
             </ol>
         </template>
+        <div class="mm-foot">
+            <button type="button" class="mc-btn mc-btn--primary" onclick={handleClose}>Close</button>
+        </div>
     </lightning-modal-body>
-    <lightning-modal-footer>
-        <lightning-button label="Close" onclick={handleClose}></lightning-button>
-    </lightning-modal-footer>
 </template>

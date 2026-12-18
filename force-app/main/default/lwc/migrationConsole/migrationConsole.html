@@ -1,120 +1,348 @@
 <template>
-    <lightning-card title="CPQ → RCA Migration Console" icon-name="standard:quotes">
-        <lightning-button slot="actions" label="Review Mapping" icon-name="utility:merge_field" onclick={handleReviewMapping}></lightning-button>
-        <!-- Phase 41g: shown only while org automation is switched off for migration, or a restore needs a person -->
-        <c-automation-window-panel></c-automation-window-panel>
-        <lightning-tabset>
-        <lightning-tab label="Quotes" value="quotes">
-        <div class="slds-p-horizontal_small slds-m-bottom_small slds-text-align_right">
-            <lightning-button label="Refresh" onclick={handleRefresh} class="slds-m-left_x-small"></lightning-button>
-            <lightning-button variant="brand" label="Migrate Selected" onclick={handleMigrate} disabled={migrateDisabled} class="slds-m-left_x-small"></lightning-button>
-            <lightning-button variant="brand-outline" label="Reprice Selected" onclick={handleReprice} disabled={migrateDisabled} class="slds-m-left_x-small"></lightning-button>
-        </div>
-
-        <!-- Phase 40 (D-163, D-164): Account search, Quote Status, then the status tabs, then Test cases only -->
-        <div class="slds-p-horizontal_small slds-m-bottom_small filter-row">
-            <div class="account-filter">
-                <lightning-record-picker label="Account" placeholder="Search accounts..." object-api-name="Account"
-                    value={accountId} onchange={handleAccountChange}></lightning-record-picker>
-            </div>
-            <div class="quote-status-filter">
-                <lightning-combobox label="Quote Status" value={quoteStatus} options={quoteStatusOptions}
-                    onchange={handleQuoteStatus}></lightning-combobox>
-            </div>
-            <div class="status-tabs" role="tablist" aria-label="Migration status" onkeydown={handleStatusTabKey}>
-                <template for:each={statusTabs} for:item="t">
-                    <button key={t.value} type="button" role="tab" class={t.css} data-tab={t.value} aria-selected={t.ariaSelected}
-                        tabindex={t.tabIndex} onclick={handleStatusTab}>
-                        <span>{t.label}</span><span class="status-tab__count">{t.count}</span>
-                    </button>
-                </template>
-            </div>
-            <div>
-                <lightning-input type="toggle" label="Test cases only" checked={testCasesOnly} onchange={handleTestCasesOnly}
-                    message-toggle-active="Showcase catalog (docs/TEST-CASES.md)" message-toggle-inactive="All records"></lightning-input>
-            </div>
-        </div>
-
-        <!-- Phase 40: one collapsible section per account -->
-        <div class="slds-p-horizontal_small slds-grid slds-grid_align-spread slds-grid_vertical-align-center slds-m-bottom_x-small">
-            <div class="slds-text-color_weak">{quoteCount}</div>
-            <div>
-                <lightning-button variant="base" label="Expand all" icon-name="utility:expand_all" onclick={handleExpandAll}
-                    class="slds-m-left_small"></lightning-button>
-                <lightning-button variant="base" label="Collapse all" icon-name="utility:collapse_all" onclick={handleCollapseAll}
-                    class="slds-m-left_small"></lightning-button>
-            </div>
-        </div>
-
-        <div class="slds-p-horizontal_small">
-            <template lwc:if={hasGroups}>
-                <template for:each={groups} for:item="g">
-                    <div key={g.key} class={g.sectionClass}>
-                        <h3 class="slds-section__title">
-                            <button type="button" class="slds-button slds-section__title-action account-header" aria-expanded={g.ariaExpanded}
-                                data-key={g.key} onclick={handleToggleSection}>
-                                <lightning-icon icon-name={g.icon} size="x-small" class="slds-m-right_x-small"></lightning-icon>
-                                <span class="slds-truncate account-name" title={g.key}>{g.title}</span>
-                                <span class="slds-m-left_small">
-                                    <template for:each={g.badges} for:item="b">
-                                        <lightning-badge key={b.key} label={b.text} class={b.css}></lightning-badge>
-                                    </template>
-                                </span>
-                                <span class="slds-col_bump-left slds-text-color_weak slds-text-body_small">{g.selectedText}</span>
-                            </button>
-                        </h3>
-                        <template lwc:if={g.open}>
-                            <div class="slds-section__content">
-                                <lightning-datatable
-                                    key-field="id"
-                                    data-key={g.key}
-                                    data={g.rows}
-                                    columns={quoteColumns}
-                                    selected-rows={g.selected}
-                                    onrowselection={handleRowSelection}
-                                    onrowaction={handleRowAction}>
-                                </lightning-datatable>
-                            </div>
+    <div class="mc-shell">
+        <!-- Hero header: title, view switch and mapping review -->
+        <header class={heroClass}>
+            <div class="mc-hero__inner">
+                <div class="mc-hero__brand">
+                    <!-- Migration mark: CPQ database flows into the RCA cloud; the badge arrow nudges forward on hover -->
+                    <span class="mc-hero__icon mc-mark" aria-hidden="true">
+                        <svg class="mc-mark__svg" viewBox="0 0 32 32" focusable="false">
+                            <!-- CPQ: legacy database -->
+                            <g class="mc-mark__db">
+                                <path class="mc-mark__db-body" d="M3.5 7.2v8.6c0 1.5 2.5 2.7 5.5 2.7s5.5-1.2 5.5-2.7V7.2"></path>
+                                <ellipse class="mc-mark__db-top" cx="9" cy="7.2" rx="5.5" ry="2.7"></ellipse>
+                                <path class="mc-mark__db-ring" d="M3.5 11.5c0 1.5 2.5 2.7 5.5 2.7s5.5-1.2 5.5-2.7"></path>
+                            </g>
+                            <!-- the move: a dashed arc that keeps flowing -->
+                            <path class="mc-mark__flow" d="M9.5 20.5c0 5 5 7 9.5 5.6"></path>
+                            <path class="mc-mark__head" d="M17.6 23.6l2.4 2.3-2.9 1.4"></path>
+                            <!-- RCA: the cloud -->
+                            <path class="mc-mark__cloud"
+                                d="M21.2 20.8h6.1a3.4 3.4 0 0 0 .4-6.8 4.9 4.9 0 0 0-9.4-1.2 3.9 3.9 0 0 0 .4 7.8z"></path>
+                            <circle class="mc-mark__spark" cx="24.6" cy="16.6" r="1.3"></circle>
+                        </svg>
+                        <span class="mc-hero__badge mc-mark__badge"><span class="ico"></span></span>
+                        <!-- shown for a moment when a batch finishes -->
+                        <span class="mc-mark__done"><span class="ico"></span></span>
+                    </span>
+                    <div>
+                        <p class="mc-eyebrow">Revenue Cloud · Migration</p>
+                        <h1 class="mc-hero__title">CPQ → RCA migration console</h1>
+                        <p class="mc-hero__sub">Pick quotes, contracts or products, migrate them to Revenue Cloud and follow each batch.</p>
+                        <template lwc:if={isLive}>
+                            <p class="mc-live" role="status">
+                                <span class="mc-live__dot" aria-hidden="true"></span>
+                                <span class="mc-live__text">{liveLabel}</span>
+                                <progress class="mc-live__bar mc-live__meter" value={liveBarPercent} max="100" aria-hidden="true"></progress>
+                            </p>
                         </template>
                     </div>
-                </template>
-            </template>
-            <template lwc:else>
-                <div class="slds-text-align_center slds-text-color_weak slds-p-around_medium">No quotes match the filters.</div>
-            </template>
-        </div>
-
-        <template lwc:if={hasBatch}>
-            <div class="slds-p-around_small slds-m-top_medium slds-box">
-                <div class="slds-grid slds-grid_align-spread slds-m-bottom_small">
-                    <div>
-                        <strong>{batchTitle}</strong>
-                        <template lwc:if={isReprice}>&nbsp;({batch.Total_Jobs__c} quotes)</template>
-                        <template lwc:else>: {batch.Status__c}
-                            &nbsp;({batch.Succeeded_Jobs__c} succeeded, {batch.Failed_Jobs__c} failed, {batch.Total_Jobs__c} total)</template>
-                    </div>
-                    <template lwc:if={canRetry}>
-                        <lightning-button label="Retry Failed" onclick={handleRetry}></lightning-button>
-                    </template>
                 </div>
-                <template lwc:if={isMigrationBatch}><lightning-progress-bar value={progress} size="large"></lightning-progress-bar></template>
-                <div class="slds-m-top_small"><strong>Reprice</strong>: {repriceLabel}</div>
-                <lightning-progress-bar value={repriceProgress} size="large" variant="circular"></lightning-progress-bar>
-                <div class="slds-m-top_x-small slds-text-color_weak">{timings}</div>
-                <div class="slds-m-top_small">
-                    <lightning-datatable
-                        key-field="Id"
-                        data={jobs}
-                        columns={jobColumns}
-                        hide-checkbox-column>
-                    </lightning-datatable>
+
+                <div class="mc-controls">
+                    <div class="mc-control">
+                        <span class="mc-control__label">View</span>
+                        <div class="mc-switch" role="tablist" aria-label="Records to migrate">
+                            <template for:each={views} for:item="v">
+                                <button key={v.value} type="button" role="tab" class={v.css} aria-selected={v.ariaSelected}
+                                    data-view={v.value} onclick={handleView}>
+                                    <span class="ico" data-view-icon={v.value} aria-hidden="true"></span>{v.label}
+                                </button>
+                            </template>
+                        </div>
+                    </div>
+                    <div class="mc-control">
+                        <span class="mc-control__label">Setup</span>
+                        <button type="button" class="mc-btn" onclick={handleReviewMapping}>
+                            <span class="ico" style="--ico: var(--i-signature)"></span>Review mapping
+                        </button>
+                        <button type="button" class="mc-btn" onclick={handleAutomationSettings}>
+                            <span class="ico" style="--ico: var(--i-signature)"></span>Automation settings
+                        </button>
+                    </div>
                 </div>
             </div>
-        </template>
-        </lightning-tab>
-        <lightning-tab label="Contracts" value="contracts">
-            <c-contract-migration-panel></c-contract-migration-panel>
-        </lightning-tab>
-        </lightning-tabset>
-    </lightning-card>
+        </header>
+
+        <div class="mc-body">
+            <!-- Phase 41g: shown only while org automation is switched off for migration, or a restore needs a person -->
+            <c-automation-window-panel></c-automation-window-panel>
+
+            <!-- ============================== Quotes ============================== -->
+            <div class={quotesViewClass}>
+                <div class="mc-view">
+                    <!-- Phase 40 (D-163, D-164): Account search, Quote Status, Test cases only -->
+                    <div class="mc-filters" role="search" aria-label="Quote filters">
+                        <div class="mc-control mc-filters__account">
+                            <span class="mc-control__label">Account</span>
+                            <lightning-record-picker label="Account" variant="label-hidden" placeholder="Search accounts..."
+                                object-api-name="Account" value={accountId} onchange={handleAccountChange}></lightning-record-picker>
+                        </div>
+                        <div class="mc-control mc-filters__select">
+                            <span class="mc-control__label">Quote status</span>
+                            <lightning-combobox label="Quote status" variant="label-hidden" value={quoteStatus}
+                                options={quoteStatusOptions} onchange={handleQuoteStatus}></lightning-combobox>
+                        </div>
+                        <div class="mc-control mc-filters__toggle">
+                            <span class="mc-control__label">Scope</span>
+                            <lightning-input type="toggle" label="Test cases only" checked={testCasesOnly} onchange={handleTestCasesOnly}
+                                message-toggle-active="" message-toggle-inactive=""></lightning-input>
+                        </div>
+                    </div>
+
+                    <!-- Overview: progress card + status tiles (the tiles are the status tabs, D-163) -->
+                    <section aria-label="Migration overview">
+                        <div class="mc-group__head">
+                            <span class="mc-group__dot" aria-hidden="true"></span>
+                            <h2 class="mc-group__title">Migration overview</h2>
+                            <span class="mc-group__rule" aria-hidden="true"></span>
+                        </div>
+                        <div class="mc-overview">
+                            <div class="mc-progress">
+                                <p class="mc-progress__eyebrow">Migrated and repriced</p>
+                                <p class="mc-progress__pct">
+                                    <lightning-formatted-number value={overallProgress} maximum-fraction-digits="0"></lightning-formatted-number><span class="mc-progress__sign">%</span>
+                                </p>
+                                <lightning-progress-bar value={overallProgress} aria-label={overallLabel} size="large"
+                                    variant="circular"></lightning-progress-bar>
+                                <p class="mc-progress__label">{overallLabel}</p>
+                            </div>
+                            <div class="mc-metrics" role="tablist" aria-label="Migration status" onkeydown={handleStatusTabKey}>
+                                <template for:each={statusTabs} for:item="t">
+                                    <button key={t.value} type="button" role="tab" class={t.css} data-tone={t.tone} data-tab={t.value}
+                                        aria-selected={t.ariaSelected} tabindex={t.tabIndex} onclick={handleStatusTab}>
+                                        <span class="mc-metric__icon" aria-hidden="true"></span>
+                                        <span class="mc-metric__label">{t.label}</span>
+                                        <span class="mc-metric__value"><lightning-formatted-number value={t.count}></lightning-formatted-number></span>
+                                        <span class="mc-metric__note">{t.note}</span>
+                                    </button>
+                                </template>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Quotes, one card per account (Phase 40) -->
+                    <section class="mc-panel" aria-label="Quotes by account">
+                        <div class="mc-panel__head">
+                            <span class="mc-panel__icon" aria-hidden="true">
+                                <span class="ico" style="--ico: var(--i-scroll)"></span>
+                            </span>
+                            <div class="mc-panel__titles">
+                                <h2 class="mc-panel__title">{listHeading}</h2>
+                                <p class="mc-panel__sub">{quoteCount}</p>
+                            </div>
+                            <div class="mc-panel__actions">
+                                <!-- search: filters the loaded quotes in the browser -->
+                                <label class="mc-search">
+                                    <span class="ico mc-search__ico" aria-hidden="true"></span>
+                                    <input type="search" class="mc-search__input" placeholder="Search quote, test case, account"
+                                        aria-label="Search quotes" value={searchTerm} oninput={handleSearch} />
+                                    <template lwc:if={hasSearch}>
+                                        <button type="button" class="mc-search__clear" aria-label="Clear search" onclick={handleClearSearch}>×</button>
+                                    </template>
+                                </label>
+                                <button type="button" class="mc-btn mc-btn--quiet" onclick={handleExpandAll}>Expand all</button>
+                                <button type="button" class="mc-btn mc-btn--quiet" onclick={handleCollapseAll}>Collapse all</button>
+                                <button type="button" class="mc-icon-btn" title="Refresh" aria-label="Refresh quotes" onclick={handleRefresh}>
+                                    <span class="ico" aria-hidden="true"></span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <template lwc:if={hasGroups}>
+                            <ul class="mc-list">
+                                <template for:each={groups} for:item="g">
+                                    <li key={g.key} class="mc-list__item">
+                                        <article class={g.cardClass}>
+                                            <button type="button" class="mc-row" aria-expanded={g.ariaExpanded} data-key={g.key}
+                                                title={g.toggleLabel} onclick={handleToggleSection}>
+                                                <span class="mc-toggle" aria-hidden="true"><span class="ico"></span></span>
+                                                <span class="mc-avatar" aria-hidden="true">{g.initials}</span>
+
+                                                <span class="mc-row__main">
+                                                    <span class="mc-row__title" title={g.key}>{g.key}</span>
+                                                    <span class="mc-row__meta">{g.count}{g.summary}</span>
+                                                </span>
+                                                <span class="mc-row__side">
+                                                    <template lwc:if={g.passedText}>
+                                                        <span class="mc-pill mc-pill--success">{g.passedText}</span>
+                                                    </template>
+                                                    <template lwc:if={g.failedText}>
+                                                        <span class="mc-pill mc-pill--error">{g.failedText}</span>
+                                                    </template>
+                                                    <template lwc:if={g.selectedText}>
+                                                        <span class="mc-pill">{g.selectedText}</span>
+                                                    </template>
+                                                </span>
+                                            </button>
+                                            <template lwc:if={g.open}>
+                                                <div class="mc-row__body">
+                                                    <div class="mc-frame">
+                                                        <c-migration-table
+                                                            key-field="id"
+                                                            data-key={g.key}
+                                                            data={g.rows}
+                                                            columns={quoteColumns}
+                                                            selected-rows={g.selected}
+                                                            onrowselection={handleRowSelection}
+                                                            onrowaction={handleRowAction}>
+                                                        </c-migration-table>
+                                                    </div>
+                                                </div>
+                                            </template>
+                                        </article>
+                                    </li>
+                                </template>
+                            </ul>
+                        </template>
+                        <template lwc:else>
+                            <div class="mc-empty">
+                                <span class="mc-empty__art" aria-hidden="true">
+                                    <span class="mc-empty__sheet mc-empty__sheet--back"></span>
+                                    <span class="mc-empty__sheet mc-empty__sheet--front"></span>
+                                </span>
+                                <p class="mc-empty__title">Nothing to show</p>
+                                <p class="mc-empty__text">No quotes match the filters.</p>
+                            </div>
+                        </template>
+                    </section>
+
+                    <!-- Selection tray: slides up while quotes are selected -->
+                    <template lwc:if={hasSelection}>
+                        <div class="mc-tray" role="region" aria-label="Selected quotes">
+                            <span class="mc-tray__count" aria-hidden="true">{selectedIds.length}</span>
+                            <p class="mc-tray__text">{trayText}</p>
+                            <button type="button" class="mc-btn mc-btn--quiet mc-tray__clear" onclick={handleClearSelection}>Clear</button>
+                            <button type="button" class="mc-btn" onclick={handleReprice} disabled={migrateDisabled}>
+                                <span class="ico" style="--ico: var(--i-arrows-clockwise)"></span>Reprice
+                            </button>
+                            <button type="button" class="mc-btn mc-btn--primary" onclick={handleMigrate} disabled={migrateDisabled}>
+                                <span class="ico" style="--ico: var(--i-rocket-launch)"></span>Migrate
+                            </button>
+                        </div>
+                    </template>
+
+                    <!-- Latest batch -->
+                    <template lwc:if={hasBatch}>
+                        <section class="mc-panel" aria-label="Latest batch">
+                            <div class="mc-panel__head">
+                                <span class="mc-panel__icon mc-panel__icon--violet" aria-hidden="true">
+                                    <span class="ico" style="--ico: var(--i-rocket-launch)"></span>
+                                </span>
+                                <div class="mc-panel__titles">
+                                    <h2 class="mc-panel__title">{batchTitle}<span class={batchStatusClass}>{batchStatusLabel}</span></h2>
+                                    <p class="mc-panel__sub">{liveTimings}</p>
+                                </div>
+                                <template lwc:if={showHeaderRetry}>
+                                    <div class="mc-panel__actions">
+                                        <button type="button" class="mc-btn" onclick={handleRetry}>
+                                            <span class="ico" style="--ico: var(--i-b-arrows-counter-clockwise)"></span>Retry failed
+                                        </button>
+                                    </div>
+                                </template>
+                            </div>
+
+                            <div class="mc-stack">
+                                <dl class="mc-metrics">
+                                    <template for:each={batchMetrics} for:item="m">
+                                        <div key={m.id} class="mc-metric" data-tone={m.tone}>
+                                            <span class="mc-metric__icon" aria-hidden="true"></span>
+                                            <dt class="mc-metric__label">{m.label}</dt>
+                                            <dd class="mc-metric__value"><lightning-formatted-number value={m.value}></lightning-formatted-number></dd>
+                                        </div>
+                                    </template>
+                                </dl>
+
+                                <!-- pipeline: where the jobs are, stage by stage -->
+                                <ol class="bp" aria-label="Batch pipeline">
+                                    <template for:each={batchSteps} for:item="s">
+                                        <li key={s.key} class={s.css}>
+                                            <span class="bp-node" aria-hidden="true">
+                                                <template lwc:if={s.showCount}><span class="bp-count">{s.count}</span></template>
+                                            </span>
+                                            <span class="bp-label">{s.label}</span>
+                                        </li>
+                                    </template>
+                                </ol>
+
+                                <div class="mc-bars">
+                                    <template lwc:if={isMigrationBatch}>
+                                        <div class="mc-bar">
+                                            <p class="mc-bar__head"><span>Migration</span><strong>{progress}%</strong></p>
+                                            <lightning-progress-bar value={progress} aria-label="Migration progress"></lightning-progress-bar>
+                                        </div>
+                                    </template>
+                                    <div class="mc-bar">
+                                        <p class="mc-bar__head"><span>Reprice · {repriceLabel}</span><strong>{repriceProgress}%</strong></p>
+                                        <lightning-progress-bar value={repriceProgress} aria-label="Reprice progress"></lightning-progress-bar>
+                                    </div>
+                                </div>
+
+                                <!-- failure insights: failed jobs grouped by reason -->
+                                <template lwc:if={hasFailures}>
+                                    <div class="fi" role="region" aria-label="Why quotes failed">
+                                        <div class="fi-head">
+                                            <span class="mc-panel__icon fi-icon" aria-hidden="true">
+                                                <span class="ico" style="--ico: var(--i-warning-diamond)"></span>
+                                            </span>
+                                            <div class="mc-panel__titles">
+                                                <h3 class="fi-title">Why quotes failed</h3>
+                                                <p class="mc-panel__sub">{failureTotal}</p>
+                                            </div>
+                                            <template lwc:if={canRetry}>
+                                                <button type="button" class="mc-btn mc-btn--danger" onclick={handleRetry}>
+                                                    <span class="ico" style="--ico: var(--i-b-arrows-counter-clockwise)"></span>Retry failed
+                                                </button>
+                                            </template>
+                                        </div>
+                                        <ul class="fi-list">
+                                            <template for:each={failureGroups} for:item="f">
+                                                <li key={f.key} class="fi-item">
+                                                    <span class="fi-count">{f.countLabel}</span>
+                                                    <div class="fi-body">
+                                                        <p class="fi-code">{f.code}</p>
+                                                        <p class="fi-msg">{f.message}</p>
+                                                        <p class="fi-quotes">{f.quotesText}</p>
+                                                    </div>
+                                                </li>
+                                            </template>
+                                        </ul>
+                                    </div>
+                                </template>
+
+                                <div>
+                                    <button type="button" class="mc-btn mc-btn--quiet mc-disclosure" aria-expanded={jobsExpanded}
+                                        onclick={handleToggleJobs}>
+                                        <span class="mc-toggle" aria-hidden="true"><span class="ico"></span></span>{jobsToggleLabel}
+                                    </button>
+                                    <template lwc:if={showJobs}>
+                                        <div class="mc-frame mc-gap-top">
+                                            <c-migration-table
+                                                key-field="Id"
+                                                data={jobs}
+                                                columns={jobColumns}
+                                                hide-checkbox-column>
+                                            </c-migration-table>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+                        </section>
+                    </template>
+                </div>
+            </div>
+
+            <!-- ============================== Contracts ============================== -->
+            <template lwc:if={contractsOpened}>
+                <div class={contractsViewClass}>
+                    <c-contract-migration-panel></c-contract-migration-panel>
+                </div>
+            </template>
+            <template lwc:if={productsOpened}>
+                <div class={productsViewClass}>
+                    <c-product-migration-panel></c-product-migration-panel>
+                </div>
+            </template>
+        </div>
+    </div>
 </template>

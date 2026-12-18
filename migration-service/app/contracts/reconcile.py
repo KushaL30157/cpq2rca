@@ -14,12 +14,13 @@ def expected_timelines(d: Discovery, events: list[AmendmentEvent]) -> dict[str, 
     """root CPQ line -> {"code", "one_time", "periods": [(start, end|None, qty)]}. Pure."""
     out: dict[str, dict] = {}
     series = mdq_series(d)          # Phase 31: one asset per MDQ series, one period per segment
-    later_segments = {ln["Id"] for segs in series.values() for ln in segs[1:]}
+    # Phase 42 (D-184): each segment keeps its own timeline, so a change of that segment splits only its year; the
+    # series' timeline is the segments' timelines joined in order (built at the end).
+    segment_periods = {ln["Id"]: [[ln["ServiceDate"], ln.get("EndDate"), ln["Quantity"]]] for segs in series.values() for ln in segs}
     for segs in series.values():
-        out[segs[0]["Id"]] = {"code": (segs[0].get("Product2") or {}).get("ProductCode"), "one_time": False,
-                              "periods": [[ln["ServiceDate"], ln.get("EndDate"), ln["Quantity"]] for ln in segs]}
+        out[segs[0]["Id"]] = {"code": (segs[0].get("Product2") or {}).get("ProductCode"), "one_time": False, "periods": []}
     for line in d.lines_of(d.original_order["Id"]):
-        if line["Id"] in out or line["Id"] in later_segments:
+        if line["Id"] in segment_periods:
             continue
         one_time = not line.get("SBQQ__Subscription__c")
         out[line["Id"]] = {"code": (line.get("Product2") or {}).get("ProductCode"), "one_time": one_time,
@@ -30,7 +31,7 @@ def expected_timelines(d: Discovery, events: list[AmendmentEvent]) -> dict[str, 
                 out[ch.root] = {"code": ch.code, "one_time": ch.one_time,
                                 "periods": [[ch.service, None if ch.one_time else ch.end, ch.delta]]}
                 continue
-            periods = out[ch.root]["periods"]
+            periods = segment_periods[ch.root] if ch.root in segment_periods else out[ch.root]["periods"]
             last = periods[-1]
             day_before = (date.fromisoformat(ch.service) - timedelta(days=1)).isoformat()
             if ch.kind == "cancel":
@@ -46,6 +47,8 @@ def expected_timelines(d: Discovery, events: list[AmendmentEvent]) -> dict[str, 
                 end = last[1]
                 last[1] = day_before
                 periods.append([ch.service, end, new_qty])
+    for segs in series.values():
+        out[segs[0]["Id"]]["periods"] = [p for ln in segs for p in segment_periods[ln["Id"]]]
     return out
 
 

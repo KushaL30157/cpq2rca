@@ -351,6 +351,16 @@ APP_USAGE = ObjectMapping("app_usage_assignment", "App Usage Assignment", None, 
     _r("AppUsageType", None, CONSTANT, "RevenueLifecycleManagement.", INITIAL, AMENDMENT_ORDER),
 ))
 
+PRODUCT = ObjectMapping("product", "Product", "Product2", "Product2", (
+    *(_r(name, name, DIRECT, "Copy the source product value when populated.")
+      for name in ("Name", "Description", "Family", "IsActive", "StockKeepingUnit", "QuantityUnitOfMeasure", "CurrencyIsoCode")),
+    _r("ProductCode", "ProductCode", DERIVED, "Copy the code with the optional configured prefix."),
+    _r("Legacy_CPQ_Product__c", "Id", LOOKUP, "Link the new product to its CPQ source."),
+    _r("Type", None, DERIVED, "Bundle for products with CPQ features or options."),
+    _r("ConfigureDuringSale", "SBQQ__ConfigurationType__c", DERIVED, "Configure supported bundles after loading components."),
+    _r("IsSoldOnlyWithOtherProds", "SBQQ__Component__c", DERIVED, "Restrict component-only products to bundled selling."),
+))
+
 PARTITIONS: tuple[Partition, ...] = (
     Partition("quote", "Quote Migration", "/v1/migrations",
               "CPQ quotes become RCA quotes. Draft amendment quotes become RCA amendment quotes of the migrated contract "
@@ -360,6 +370,9 @@ PARTITIONS: tuple[Partition, ...] = (
               "A CPQ contract becomes a new RCA contract with a backdated initial order and one change order per CPQ "
               "amendment. RCA creates the assets when each order is activated; the migration writes no asset.",
               (CONTRACT, ORDER, ORDER_ITEM, ORDER_ACTION, ORDER_ITEM_RELATIONSHIP, APP_USAGE)),
+    Partition("product", "Product Migration", "/v1/product-migrations",
+              "D1 maps CPQ catalog products to RCA and preserves previously linked products.",
+              (PRODUCT,)),
 )
 
 

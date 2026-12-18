@@ -1,0 +1,1051 @@
+/* Review Mapping pop-up: presentation only. Shared look in c/migrationTheme (Renewal workspace style).
+   Signature motion: every mapping row is a wire from a CPQ port to an RCA port. Wires draw in on load,
+   and data flows along a wire when its row is hovered or focused. */
+@import 'c/migrationTheme';
+
+:host {
+    background: transparent;
+    --mr-src: #0070d2;
+    --mr-dst: #4f46e5;
+    --mr-custom: #7c3aed;
+    --mr-const: #d97706;
+    --mr-off: #9aa5b8;
+    --mr-cols: minmax(10rem, 1.15fr) 4.75rem minmax(10rem, 1.15fr) minmax(12rem, 1.6fr) 5.5rem minmax(6.5rem, 0.8fr) 7.5rem 8.5rem 4.75rem;
+
+    --i-mr-plus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cline x1='40' y1='128' x2='216' y2='128' fill='none' stroke='currentColor' stroke-linecap='round' stroke-width='28'/%3E%3Cline x1='128' y1='40' x2='128' y2='216' fill='none' stroke='currentColor' stroke-linecap='round' stroke-width='28'/%3E%3C/svg%3E");
+    --i-mr-prohibit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Ccircle cx='128' cy='128' r='88' opacity='0.3'/%3E%3Ccircle cx='128' cy='128' r='88' fill='none' stroke='currentColor' stroke-width='20'/%3E%3Cline x1='65.77' y1='65.77' x2='190.23' y2='190.23' fill='none' stroke='currentColor' stroke-linecap='round' stroke-width='20'/%3E%3C/svg%3E");
+    --i-mr-trash: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M200,56V208a8,8,0,0,1-8,8H64a8,8,0,0,1-8-8V56Z' opacity='0.3'/%3E%3Cline x1='216' y1='56' x2='40' y2='56' fill='none' stroke='currentColor' stroke-linecap='round' stroke-linejoin='round' stroke-width='20'/%3E%3Cline x1='104' y1='104' x2='104' y2='168' fill='none' stroke='currentColor' stroke-linecap='round' stroke-linejoin='round' stroke-width='20'/%3E%3Cline x1='152' y1='104' x2='152' y2='168' fill='none' stroke='currentColor' stroke-linecap='round' stroke-linejoin='round' stroke-width='20'/%3E%3Cpath d='M200,56V208a8,8,0,0,1-8,8H64a8,8,0,0,1-8-8V56' fill='none' stroke='currentColor' stroke-linecap='round' stroke-linejoin='round' stroke-width='20'/%3E%3Cpath d='M168,56V40a16,16,0,0,0-16-16H104A16,16,0,0,0,88,40V56' fill='none' stroke='currentColor' stroke-linecap='round' stroke-linejoin='round' stroke-width='20'/%3E%3C/svg%3E");
+}
+
+.mr-ico-plus { --ico: var(--i-mr-plus); }
+.mr-ico-pause { --ico: var(--i-mr-prohibit); }
+.mr-ico-trash { --ico: var(--i-mr-trash); }
+
+.gap-bottom {
+    margin-bottom: 1rem;
+}
+
+/* ------------------------------------------------------------------ header mark: three CPQ ports wired to three RCA ports */
+.mr-mark__svg {
+    width: 1.75rem;
+    height: 1.75rem;
+    overflow: visible;
+}
+
+.mr-mark__wire {
+    fill: none;
+    stroke: #8fb5e8;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-dasharray: 34;
+    stroke-dashoffset: 34;
+    animation: mr-mark-draw 3.6s var(--rd-ease) infinite;
+}
+
+.mr-mark__wire--b { animation-delay: 0.25s; stroke: #6f8ff0; }
+.mr-mark__wire--c { animation-delay: 0.5s; stroke: #4f6ee0; }
+
+.mr-mark__src { fill: #0070d2; }
+.mr-mark__dst { fill: #4f46e5; }
+
+@keyframes mr-mark-draw {
+    0% { stroke-dashoffset: 34; opacity: 1; }
+    35%, 75% { stroke-dashoffset: 0; opacity: 1; }
+    100% { stroke-dashoffset: 0; opacity: 0.25; }
+}
+
+/* ------------------------------------------------------------------ loading */
+.mr-loading {
+    display: grid;
+    justify-items: center;
+    gap: 1rem;
+    padding: 3.5rem 1rem;
+}
+
+.mr-loading__lanes {
+    display: grid;
+    gap: 0.6rem;
+    width: 14rem;
+}
+
+.mr-loading__lane {
+    position: relative;
+    height: 2px;
+    border-radius: 2px;
+    background: #e3eaf5;
+    overflow: visible;
+}
+
+.mr-loading__lane::before,
+.mr-loading__lane::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    width: 0.5rem;
+    height: 0.5rem;
+    margin-top: -0.25rem;
+    border-radius: 50%;
+    background: var(--mr-src);
+}
+
+.mr-loading__lane::before { left: -0.25rem; }
+.mr-loading__lane::after {
+    right: -0.25rem;
+    border-radius: 2px;
+    background: var(--mr-dst);
+}
+
+.mr-loading__lane:nth-child(2)::before,
+.mr-loading__lane:nth-child(2)::after { opacity: 0.8; }
+
+.mr-loading__lanes .mr-loading__lane {
+    background:
+        linear-gradient(90deg, rgba(0, 112, 210, 0), #0070d2, rgba(79, 70, 229, 0)) -40% 0 / 40% 100% no-repeat,
+        #e3eaf5;
+    animation: mr-lane 1.4s var(--rd-ease) infinite;
+}
+
+.mr-loading__lane:nth-child(2) { animation-delay: 0.18s !important; }
+.mr-loading__lane:nth-child(3) { animation-delay: 0.36s !important; }
+
+@keyframes mr-lane {
+    from { background-position: -40% 0, 0 0; }
+    to { background-position: 140% 0, 0 0; }
+}
+
+.mr-loading__text {
+    margin: 0;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #3b5683;
+}
+
+/* ------------------------------------------------------------------ toolbar */
+.mr-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem 1.5rem;
+    margin-bottom: 1rem;
+}
+
+.mr-toolbar__main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.75rem 1.25rem;
+    flex: 1 1 32rem;
+    min-width: 0;
+}
+
+.mr-toolbar__intro {
+    flex: 1 1 20rem;
+    margin: 0;
+    max-width: 46rem;
+    font-size: 0.78rem;
+    line-height: 1.5;
+    color: var(--rd-text-muted);
+}
+
+.mr-toolbar__side {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+}
+
+.mr-toolbar__side .mc-btn:hover:not([disabled]) .ico {
+    transform: rotate(180deg);
+}
+
+.mr-toolbar__side .mc-btn .ico {
+    transition: transform 0.6s var(--rd-spring);
+}
+
+/* toggle switch */
+.mr-toggle {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    cursor: pointer;
+    user-select: none;
+}
+
+.mr-toggle__input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+}
+
+.mr-toggle__track {
+    position: relative;
+    width: 2.3rem;
+    height: 1.3rem;
+    border-radius: 999px;
+    background: #dfe5ee;
+    box-shadow: inset 0 0 0 1px #cfd8e6;
+    transition: background 0.25s ease;
+}
+
+.mr-toggle__knob {
+    position: absolute;
+    top: 0.15rem;
+    left: 0.15rem;
+    width: 1rem;
+    height: 1rem;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(16, 24, 40, 0.25);
+    transition: transform 0.35s var(--rd-spring);
+}
+
+.mr-toggle__input:checked + .mr-toggle__track {
+    background: linear-gradient(180deg, #1a84e2, #0062c4);
+    box-shadow: none;
+}
+
+.mr-toggle__input:checked + .mr-toggle__track .mr-toggle__knob {
+    transform: translateX(1rem);
+}
+
+.mr-toggle__input:focus-visible + .mr-toggle__track {
+    outline: 2px solid var(--rd-brand);
+    outline-offset: 2px;
+}
+
+.mr-toggle__label {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--rd-text-secondary);
+}
+
+.mr-note {
+    margin: 0 0 0.75rem;
+    font-size: 0.76rem;
+    color: var(--rd-text-muted);
+}
+
+.mr-endpoint {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.6rem;
+    margin: 0 0 0.9rem;
+    font-size: 0.78rem;
+    color: var(--rd-text-secondary);
+}
+
+.mr-endpoint__tag {
+    font-size: 0.66rem;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #4a6a9b;
+}
+
+/* ------------------------------------------------------------------ layout: object rail + stage */
+.mr-layout {
+    display: grid;
+    grid-template-columns: 15rem minmax(0, 1fr);
+    gap: 1rem;
+    align-items: start;
+}
+
+.mr-rail {
+    position: sticky;
+    top: 0;
+    padding: 0.8rem 0.55rem 0.6rem;
+    border-radius: var(--rd-radius);
+    background: var(--rd-surface-alt);
+    border: 1px solid var(--rd-border-light);
+}
+
+.mr-rail__label {
+    margin: 0 0 0.5rem 0.55rem;
+    font-size: 0.6rem;
+    font-weight: 800;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: #4a6a9b;
+}
+
+.mr-rail__list {
+    display: grid;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.mr-rail__item {
+    animation: rd-rise 0.45s var(--rd-ease) both;
+    animation-delay: calc(var(--i, 0) * 40ms);
+}
+
+.mr-obj {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    width: 100%;
+    padding: 0.55rem 0.65rem;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-align: left;
+    color: var(--rd-text-secondary);
+    cursor: pointer;
+    transition: background 0.2s ease, color 0.2s ease, box-shadow 0.3s ease;
+}
+
+.mr-obj:hover {
+    background: #fff;
+    color: var(--rd-text);
+}
+
+.mr-obj:focus-visible {
+    outline: 2px solid var(--rd-brand);
+    outline-offset: 1px;
+}
+
+.mr-obj__port {
+    flex: none;
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 2px;
+    border: 1.5px solid #b4c0d3;
+    background: #fff;
+    transform: rotate(45deg);
+    transition: background 0.25s ease, border-color 0.25s ease, transform 0.45s var(--rd-spring);
+}
+
+.mr-obj__name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mr-obj__count {
+    flex: none;
+    font-size: 0.72rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--rd-text-muted);
+}
+
+.mr-obj__plus {
+    margin-left: 0.2rem;
+    color: var(--mr-custom);
+}
+
+.mr-obj--on,
+.mr-obj--on:hover {
+    background: #fff;
+    color: #0f2a5c;
+    font-weight: 800;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.06), inset 0 0 0 1px #d6e4f8;
+}
+
+.mr-obj--on .mr-obj__port {
+    border-color: var(--mr-dst);
+    background: linear-gradient(135deg, #0070d2, #4f46e5);
+    transform: rotate(225deg) scale(1.1);
+}
+
+/* ------------------------------------------------------------------ stage */
+.mr-stage {
+    min-width: 0;
+    animation: mr-stage-in 0.4s var(--rd-ease) both;
+}
+
+@keyframes mr-stage-in {
+    from { opacity: 0; transform: translateX(6px); }
+    to { opacity: 1; transform: none; }
+}
+
+/* bridge: CPQ object ── packets ──▶ RCA object */
+.mr-bridge {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    margin-bottom: 0.85rem;
+    padding: 0.85rem 1rem;
+    border-radius: var(--rd-radius);
+    background: linear-gradient(180deg, #f7faff, #f2f7ff);
+    border: 1px solid #dbe7fb;
+}
+
+.mr-node {
+    position: relative;
+    display: grid;
+    gap: 0.1rem;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 30%;
+    padding: 0.55rem 0.85rem;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: inset 0 0 0 1px #d6e4f8, 0 6px 14px -10px rgba(15, 42, 92, 0.35);
+    animation: rd-rise 0.45s var(--rd-ease) both;
+}
+
+.mr-node--src { border-left: 3px solid var(--mr-src); }
+.mr-node--dst { border-right: 3px solid var(--mr-dst); animation-delay: 0.3s; }
+
+/* Timing: one streak leaves CPQ every 2.5 s (first at 0.8 s) and takes 4.5 s to arrive.
+   CPQ rings when a streak leaves (0.8 s + n x 2.5 s); RCA rings when it arrives (5.3 s + n x 2.5 s). */
+.mr-node::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+}
+
+.mr-node--src::after {
+    animation: mr-ring-src 2.5s ease-out 0.8s infinite;
+}
+
+.mr-node--dst::after {
+    animation: mr-ring-dst 2.5s ease-out 5.3s infinite;
+}
+
+@keyframes mr-ring-src {
+    0% { opacity: 1; box-shadow: 0 0 0 0 rgba(0, 112, 210, 0.38); }
+    60%, 100% { opacity: 0; box-shadow: 0 0 0 9px rgba(0, 112, 210, 0); }
+}
+
+@keyframes mr-ring-dst {
+    0% { opacity: 1; box-shadow: 0 0 0 0 rgba(79, 70, 229, 0.4), inset 0 0 0 40px rgba(79, 70, 229, 0.05); }
+    60%, 100% { opacity: 0; box-shadow: 0 0 0 9px rgba(79, 70, 229, 0), inset 0 0 0 40px rgba(79, 70, 229, 0); }
+}
+
+.mr-node__side {
+    font-size: 0.6rem;
+    font-weight: 800;
+    letter-spacing: 0.16em;
+    color: #4a6a9b;
+}
+
+.mr-node--dst .mr-node__side { color: var(--mr-dst); }
+
+.mr-node__name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.92rem;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    color: #0f2a5c;
+}
+
+.mr-bridge__wire {
+    position: relative;
+    flex: 1 1 8rem;
+    min-width: 6rem;
+    height: 2.6rem;
+    margin: 0 0.15rem;
+    overflow: hidden;
+}
+
+/* track: a soft rounded pipe between two ports */
+.mr-bridge__track {
+    position: absolute;
+    left: 0.25rem;
+    right: 0.55rem;
+    top: 50%;
+    height: 4px;
+    margin-top: -2px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, rgba(0, 112, 210, 0.16), rgba(79, 70, 229, 0.2));
+    box-shadow: inset 0 0 0 1px rgba(79, 102, 180, 0.08);
+    overflow: hidden;
+    transform-origin: left;
+    animation: mr-draw 0.6s var(--rd-ease) 0.12s both;
+}
+
+/* ports where the pipe meets each object */
+.mr-bridge__wire::before {
+    content: '';
+    position: absolute;
+    left: -0.05rem;
+    top: 50%;
+    width: 0.6rem;
+    height: 0.6rem;
+    margin-top: -0.3rem;
+    border-radius: 50%;
+    background: #fff;
+    border: 2px solid var(--mr-src);
+    box-sizing: border-box;
+    z-index: 1;
+    animation: mr-port-emit 2.5s ease-out 0.8s infinite;
+}
+
+@keyframes mr-port-emit {
+    0% { transform: scale(1.45); background: #d6e8fb; }
+    35%, 100% { transform: scale(1); background: #fff; }
+}
+
+/* arrow head = the RCA port */
+.mr-bridge__wire::after {
+    content: '';
+    position: absolute;
+    right: 0.1rem;
+    top: 50%;
+    width: 0.55rem;
+    height: 0.55rem;
+    margin-top: -0.28rem;
+    border-top: 2px solid var(--mr-dst);
+    border-right: 2px solid var(--mr-dst);
+    transform: rotate(45deg);
+    animation: mr-pop 0.35s var(--rd-spring) 0.6s both, mr-arrow-hit 2.5s ease-out 5.3s infinite;
+}
+
+@keyframes mr-arrow-hit {
+    0% { transform: rotate(45deg) scale(1.35); }
+    35%, 100% { transform: rotate(45deg) scale(1); }
+}
+
+/* data streaks: a bright head with a fading tail, travelling slowly along the pipe */
+.mr-bridge__packet {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    width: 4.5rem;
+    height: 4px;
+    margin-top: -2px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, rgba(0, 112, 210, 0), rgba(0, 112, 210, 0.55) 70%, #0070d2);
+    box-shadow: 4px 0 10px -1px rgba(0, 112, 210, 0.45);
+    opacity: 0;
+    animation: mr-streak 7.5s linear 0.8s infinite;
+}
+
+.mr-bridge__packet--2 { animation-delay: 3.3s; }
+.mr-bridge__packet--3 { animation-delay: 5.8s; }
+
+@keyframes mr-streak {
+    /* left moves linearly 0% -> 60% (4.5 s), so the speed is the same at the start and the end.
+       It starts hidden behind the CPQ port (the wire clips it) and slides out of it. */
+    0% { left: -4.5rem; opacity: 1; filter: hue-rotate(0deg); }
+    55% { opacity: 1; }
+    60% { left: calc(100% - 5rem); opacity: 0; filter: hue-rotate(28deg); }
+    100% { left: calc(100% - 5rem); opacity: 0; }
+}
+
+/* the count: a small chip resting on the middle of the pipe */
+.mr-bridge__count {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    z-index: 2;
+    transform: translate(-50%, -50%);
+    padding: 0.22rem 0.65rem;
+    border-radius: 999px;
+    white-space: nowrap;
+    font-size: 0.7rem;
+    line-height: 1;
+    color: var(--rd-text-muted);
+    background: #fff;
+    box-shadow: inset 0 0 0 1px #d6e4f8, 0 4px 10px -6px rgba(15, 42, 92, 0.35);
+}
+
+.mr-bridge__count strong {
+    font-weight: 800;
+    color: #0f2a5c;
+    font-variant-numeric: tabular-nums;
+}
+
+.mr-bridge__add {
+    flex: none;
+    margin-left: 1rem;
+}
+
+.mr-bridge__add .ico {
+    transition: transform 0.45s var(--rd-spring);
+}
+
+.mr-bridge__add:hover .ico {
+    transform: rotate(90deg);
+}
+
+/* ------------------------------------------------------------------ board (the mapping table) */
+.mr-board {
+    max-height: 55vh;
+    overflow: auto;
+    border-radius: 12px;
+    border: 1px solid var(--rd-border-light);
+    background: #fff;
+}
+
+.mr-head,
+.mr-row {
+    display: grid;
+    grid-template-columns: var(--mr-cols);
+    align-items: center;
+    min-width: 74rem;
+}
+
+.mr-head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding: 0 0.5rem;
+    background: var(--rd-surface-alt);
+    border-bottom: 1px solid var(--rd-border-light);
+}
+
+.mr-head > span {
+    padding: 0.65rem 0.6rem;
+    font-size: 0.62rem;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #4a6a9b;
+    white-space: nowrap;
+}
+
+.mr-row {
+    --w: var(--mr-src);
+    --w2: var(--mr-dst);
+    position: relative;
+    padding: 0 0.5rem;
+    border-bottom: 1px solid #eef1f6;
+    transition: background 0.2s ease;
+    animation: rd-rise 0.45s var(--rd-ease) both;
+    animation-delay: calc(var(--i, 0) * 35ms);
+}
+
+.mr-row:last-child {
+    border-bottom: 0;
+}
+
+.mr-row:hover,
+.mr-row:focus-within {
+    background: #f7faff;
+}
+
+.mr-row--custom { --w: #a78bfa; --w2: var(--mr-custom); }
+.mr-row--const { --w: #fbbf24; --w2: var(--mr-const); }
+.mr-row--custom.mr-row--const { --w: #fbbf24; --w2: var(--mr-custom); }
+
+/* custom rows carry a thin rail on the left instead of a tag */
+.mr-row--custom::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0.55rem;
+    bottom: 0.55rem;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: linear-gradient(180deg, #a78bfa, var(--mr-custom));
+}
+
+.mr-row--off {
+    --w: var(--mr-off);
+    --w2: var(--mr-off);
+}
+
+.mr-row--off .mr-cell:not(.mr-cell--act) {
+    opacity: 0.55;
+}
+
+.mr-cell {
+    min-width: 0;
+    padding: 0.7rem 0.6rem;
+    font-size: 0.78rem;
+    line-height: 1.4;
+    color: var(--rd-text-secondary);
+    overflow-wrap: anywhere;
+}
+
+.mr-cell--src,
+.mr-cell--dst {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    transition: transform 0.35s var(--rd-ease);
+}
+
+/* CPQ port sits at the right edge of the source cell, RCA port at the left edge of the target */
+.mr-cell--src {
+    flex-direction: row-reverse;
+    justify-content: flex-start;
+    text-align: right;
+}
+
+.mr-port {
+    flex: none;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: inset 0 0 0 2px var(--w);
+    transition: background 0.25s ease, box-shadow 0.25s ease, transform 0.4s var(--rd-spring);
+}
+
+.mr-port--dst {
+    border-radius: 2px;
+    box-shadow: inset 0 0 0 2px var(--w2);
+}
+
+.mr-row--const .mr-port--src {
+    border-radius: 1px;
+    transform: rotate(45deg);
+}
+
+.mr-field {
+    display: grid;
+    min-width: 0;
+}
+
+.mr-field__hint {
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--mr-const);
+}
+
+.mr-field__name {
+    font-family: 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--rd-text);
+    overflow-wrap: anywhere;
+}
+
+.mr-field__name--literal {
+    color: #92400e;
+}
+
+.mr-cell--dst .mr-field__name {
+    color: #0f2a5c;
+    font-weight: 700;
+}
+
+/* the wire */
+.mr-cell--wire {
+    padding-left: 0;
+    padding-right: 0;
+}
+
+.mr-wire {
+    position: relative;
+    display: block;
+    height: 0.9rem;
+}
+
+.mr-wire__line {
+    position: absolute;
+    left: 0;
+    right: 0.35rem;
+    top: 50%;
+    height: 2px;
+    margin-top: -1px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, var(--w), var(--w2));
+    opacity: 0.55;
+    transform-origin: left;
+    animation: mr-draw 0.5s var(--rd-ease) both;
+    animation-delay: calc(var(--i, 0) * 35ms + 0.15s);
+    transition: opacity 0.25s ease;
+}
+
+.mr-wire__head {
+    position: absolute;
+    right: 0.05rem;
+    top: 50%;
+    width: 0.42rem;
+    height: 0.42rem;
+    margin-top: -0.21rem;
+    border-top: 2px solid var(--w2);
+    border-right: 2px solid var(--w2);
+    transform: rotate(45deg);
+    opacity: 0.7;
+    animation: mr-pop 0.3s var(--rd-spring) both;
+    animation-delay: calc(var(--i, 0) * 35ms + 0.55s);
+}
+
+/* the data packet, only while the row is hovered or focused */
+.mr-wire__flow {
+    position: absolute;
+    left: 0;
+    right: 0.35rem;
+    top: 50%;
+    height: 4px;
+    margin-top: -2px;
+    border-radius: 4px;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0), var(--w2) 60%, rgba(255, 255, 255, 0)) -60% 0 / 45% 100% no-repeat;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+}
+
+.mr-row:hover .mr-wire__flow,
+.mr-row:focus-within .mr-wire__flow {
+    opacity: 1;
+    animation: mr-flow 0.9s linear infinite;
+}
+
+.mr-row:hover .mr-wire__line,
+.mr-row:focus-within .mr-wire__line {
+    opacity: 1;
+}
+
+.mr-row:hover .mr-port--src,
+.mr-row:focus-within .mr-port--src {
+    background: var(--w);
+    transform: scale(1.25);
+}
+
+.mr-row:hover .mr-port--dst,
+.mr-row:focus-within .mr-port--dst {
+    background: var(--w2);
+    transform: scale(1.25);
+}
+
+.mr-row--const:hover .mr-port--src,
+.mr-row--const:focus-within .mr-port--src {
+    transform: rotate(45deg) scale(1.25);
+}
+
+/* the two ends lean toward each other */
+.mr-row:hover .mr-cell--src { transform: translateX(3px); }
+.mr-row:hover .mr-cell--dst { transform: translateX(-3px); }
+
+@keyframes mr-flow {
+    from { background-position: -60% 0; }
+    to { background-position: 160% 0; }
+}
+
+/* deactivated: the wire is broken in the middle and stays still */
+.mr-row--off .mr-wire__line {
+    background:
+        linear-gradient(90deg, var(--mr-off) 0 42%, transparent 42% 58%, var(--mr-off) 58% 100%);
+    opacity: 0.8;
+}
+
+.mr-row--off .mr-wire__flow {
+    display: none;
+}
+
+.mr-row--off .mr-wire__head {
+    opacity: 0.4;
+}
+
+.mr-cell--desc {
+    color: var(--rd-text-secondary);
+}
+
+.mr-cell--meta {
+    display: grid;
+    gap: 0.05rem;
+    font-size: 0.74rem;
+    color: var(--rd-text-muted);
+}
+
+.mr-req__by {
+    font-weight: 600;
+    color: var(--rd-text-secondary);
+}
+
+.mr-req__at {
+    font-size: 0.7rem;
+}
+
+.mr-cell--origin {
+    display: grid;
+    gap: 0.05rem;
+}
+
+.mr-origin {
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--rd-text-muted);
+}
+
+.mr-row--custom .mr-origin { color: var(--mr-custom); }
+.mr-row--off .mr-origin { color: var(--rd-text-muted); }
+
+.mr-origin__name {
+    font-family: 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace;
+    font-size: 0.7rem;
+    color: var(--rd-text-secondary);
+}
+
+/* row actions */
+.mr-cell--act {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.3rem;
+}
+
+.mr-act {
+    display: grid;
+    place-items: center;
+    width: 1.9rem;
+    height: 1.9rem;
+    padding: 0;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--rd-text-muted);
+    cursor: pointer;
+    transition: background 0.2s ease, color 0.2s ease, transform 0.35s var(--rd-spring);
+}
+
+.mr-act .ico {
+    width: 1rem;
+    height: 1rem;
+}
+
+.mr-act:hover {
+    background: var(--rd-amber-light);
+    color: var(--rd-amber);
+    transform: translateY(-1px);
+}
+
+.mr-act--danger:hover {
+    background: var(--rd-danger-light);
+    color: #be123c;
+}
+
+.mr-act:focus-visible {
+    outline: 2px solid var(--rd-brand);
+    outline-offset: 1px;
+}
+
+.mr-lock {
+    display: grid;
+    place-items: center;
+    width: 1.9rem;
+    height: 1.9rem;
+    color: #c2cad8;
+}
+
+.mr-lock .ico {
+    width: 0.95rem;
+    height: 0.95rem;
+}
+
+.mr-row:hover .mr-lock {
+    color: var(--rd-text-muted);
+}
+
+/* empty object */
+.mr-empty {
+    display: grid;
+    justify-items: center;
+    gap: 0.75rem;
+    padding: 2.5rem 1rem;
+}
+
+.mr-empty__wire {
+    position: relative;
+    width: 7rem;
+    height: 2px;
+    background: linear-gradient(90deg, #c7d6ee 0 40%, transparent 40% 60%, #c7d6ee 60% 100%);
+}
+
+.mr-empty__wire::before,
+.mr-empty__wire::after {
+    content: '';
+    position: absolute;
+    top: -0.25rem;
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 2px #9db6dd;
+    background: #fff;
+}
+
+.mr-empty__wire::before { left: -0.3rem; }
+.mr-empty__wire::after { right: -0.3rem; border-radius: 2px; }
+
+.mr-empty__title {
+    margin: 0;
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--rd-text-secondary);
+}
+
+/* ------------------------------------------------------------------ shared keyframes */
+@keyframes mr-draw {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
+}
+
+@keyframes mr-pop {
+    from { opacity: 0; transform: rotate(45deg) scale(0.3); }
+    to { transform: rotate(45deg) scale(1); }
+}
+
+/* ------------------------------------------------------------------ responsive + reduced motion */
+@media (max-width: 64em) {
+    .mr-layout {
+        grid-template-columns: 1fr;
+    }
+
+    .mr-rail {
+        position: static;
+    }
+
+    .mr-rail__list {
+        grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+    }
+
+    .mr-bridge {
+        flex-wrap: wrap;
+        gap: 0.6rem;
+    }
+
+    .mr-node {
+        max-width: none;
+    }
+
+    .mr-bridge__add {
+        margin-left: auto;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mr-mark__wire,
+    .mr-loading__lane,
+    .mr-rail__item,
+    .mr-stage,
+    .mr-node,
+    .mr-bridge__track,
+    .mr-bridge__wire::before,
+    .mr-bridge__wire::after,
+    .mr-row,
+    .mr-wire__line,
+    .mr-wire__head {
+        animation: none;
+    }
+
+    .mr-mark__wire {
+        stroke-dashoffset: 0;
+    }
+
+    .mr-bridge__packet,
+    .mr-node::after,
+    .mr-row:hover .mr-wire__flow,
+    .mr-row:focus-within .mr-wire__flow {
+        display: none;
+        animation: none;
+    }
+
+    .mr-row:hover .mr-cell--src,
+    .mr-row:hover .mr-cell--dst {
+        transform: none;
+    }
+}

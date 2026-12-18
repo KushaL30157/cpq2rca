@@ -143,11 +143,11 @@ def test_switched_off_serves_only_the_built_in_mapping(api, monkeypatch):
     assert api.post("/v1/mappings/reload", json={"orgId": ORG}).status_code == 403
 
 
-def test_editable_tabs_are_the_five_pairs(api, sf):
+def test_editable_tabs_match_supported_pairs(api, sf):
     data = api.get("/v1/mappings").json()
     editable = {(p["key"], o["targetObject"]) for p in data["partitions"] for o in p["objects"] if o["editable"]}
     assert editable == {("quote", "Quote"), ("quote", "QuoteLineItem"), ("contract", "Contract"),
-                        ("contract", "Order"), ("contract", "OrderItem")}
+                        ("contract", "Order"), ("contract", "OrderItem"), ("product", "Product2")}
 
 
 def test_candidates_come_from_the_describes(api, sf):

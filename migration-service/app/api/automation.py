@@ -1,6 +1,7 @@
 """Phase 41g: the automation window endpoints, mounted in main.py under /v1/automation behind the bearer token.
 
 GET  /v1/automation/window    what this service process holds right now ({open, snapshot, holders})
+GET  /v1/automation/preview   Phase 44c (D-212): what the next batch would do to org automation, read-only
 POST /v1/automation/restore   the console's "Restore now": 202, the restore runs in the background (a deploy takes
                               longer than an Apex callout may wait); 409 while batches hold the window and force is
                               not set; 404 unknown snapshot; 422 a snapshot that can't be restored.
@@ -37,6 +38,75 @@ class RestoreIn(BaseModel):
 @router.get("/window")
 def window_state() -> dict:
     return manager().state()
+
+
+# ---------------- Phase 44c: preview (D-212) ----------------
+
+# What the next windowed batch (Migrate Selected / Retry Failed of quotes or contracts) does, as WindowManager.join():
+OPEN, JOIN, BLOCKED, AUTOMATION_ON = "open", "join", "blocked", "automation_on"
+
+
+def enabled() -> bool:
+    """Monkeypatched in the offline tests."""
+    return get_settings().automation_control_enabled
+
+
+def _window_components(org, snapshot_id: str) -> list[dict]:
+    rows = org.query("SELECT Type__c, Full_Name__c, Object__c, Action__c, State__c, Exclusion_Reason__c, Error__c "
+                     f"FROM Automation_Component__c WHERE Snapshot__c = '{snapshot_id}'")
+    return sorted(({"action": r.get("Action__c"), "type": r.get("Type__c"), "full_name": r.get("Full_Name__c"),
+                    "object": r.get("Object__c"), "state": r.get("State__c"), "reason": r.get("Exclusion_Reason__c"),
+                    "error": r.get("Error__c")} for r in rows),
+                  key=lambda c: (c["action"] or "", c["type"] or "", c["full_name"] or ""))
+
+
+@router.get("/preview")
+def preview() -> dict:
+    """Read-only: never writes to the org and never touches the window.
+
+    enabled       AUTOMATION_CONTROL_ENABLED
+    batchWill     open (a new window is captured and switched off), join (this process holds an open window: the batch
+                  joins it), blocked (another window is open or waiting: the batch would fail AUTOMATION_PREP_FAILED),
+                  automation_on (the switch is off: nothing is switched off)
+    report        discover(org).report(): the current scope, counts, every component with its action and reason, and the
+                  exclusions that match nothing. A new window reads the org again when it opens.
+    openWindow    the open or waiting window, with its captured components (what is off right now), or null
+    note          set when a window is open: the report then misses what that window switched off (discovery lists
+                  active automations only), so the console must show openWindow.components instead
+    """
+    from app.automation.deactivate import other_open_window
+    from app.automation.discover import discover
+
+    m = manager()
+    try:
+        org = m.org_factory()
+        report = discover(org).report()
+        held = m.state()
+        other = other_open_window(org)
+    except RuntimeError as ex:          # e.g. no active scope object: a configuration problem the console can show
+        raise HTTPException(422, str(ex)) from ex
+    except Exception as ex:  # noqa: BLE001 - org unreachable, query refused, ...
+        log.exception("automation preview failed")
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"Could not read the org's automation: "
+                                                         f"{type(ex).__name__}: {ex}") from ex
+
+    window = None
+    if other:
+        window = {"name": other["Name"], "status": other["Status__c"],
+                  "components": _window_components(org, other["Id"])}
+    if not enabled():
+        will = AUTOMATION_ON
+    elif held["open"]:                  # join() never looks further when this process holds a window
+        will = JOIN
+    elif window:                        # join() refuses: one window at a time (PrepFailed)
+        will = BLOCKED
+    else:
+        will = OPEN
+    note = None
+    if window:   # 44c live finding: discovery lists ACTIVE automations only, so the ones the window has switched off
+        note = (f"{window['name']} is {window['status']}: the automations it switched off are not active now, so the "
+                "report does not list them. Its components show what is off.")
+    return {"enabled": enabled(), "batchWill": will, "report": report, "openWindow": window, "note": note}
 
 
 def _restore_job(name: str, force: bool, by: str) -> None:

@@ -1,0 +1,74 @@
+<template>
+    <lightning-modal-header label="Automation will be switched off"></lightning-modal-header>
+    <lightning-modal-body>
+        <template lwc:if={isOpen}>
+            <div class="slds-notify slds-notify_alert slds-alert_warning" role="alert">
+                <h2>These <strong>{offCount}</strong> automations will be switched off <strong>for the whole org</strong>
+                    while this batch runs, and switched back on when it ends.</h2>
+            </div>
+        </template>
+        <template lwc:if={isJoin}>
+            <div class="slds-notify slds-notify_alert slds-alert_warning" role="alert">
+                <h2>Automation window <strong>{windowName}</strong> is already open ({windowStatus}). This batch joins it:
+                    the <strong>{offCount}</strong> automations below are already switched off for the whole org.</h2>
+            </div>
+        </template>
+        <template lwc:if={isBlocked}>
+            <div class="slds-notify slds-notify_alert slds-alert_error" role="alert">
+                <h2>Automation window <strong>{windowName}</strong> is {windowStatus}. A new batch cannot start until it is
+                    restored: use the Automation window panel (Restore now) or wait for it to finish.</h2>
+            </div>
+        </template>
+
+        <p class="slds-text-body_small slds-m-top_small">Objects in scope: {scopeObjects}</p>
+        <p class="slds-text-body_small slds-text-color_weak">The window re-reads the org when it opens: anything
+            activated after this preview is also switched off. The snapshot record is the record of what happened.</p>
+
+        <h3 class="slds-text-heading_small slds-m-top_medium">{offGroup.label}</h3>
+        <template lwc:if={offGroup.hasRows}>
+            <table class="slds-table slds-table_bordered slds-table_cell-buffer slds-m-top_x-small">
+                <thead><tr><th>Type</th><th>Name</th><th>Object</th></tr></thead>
+                <tbody>
+                    <template for:each={offGroup.rows} for:item="r">
+                        <tr key={r.key}><td>{r.type}</td><td>{r.full_name}</td><td>{r.object}</td></tr>
+                    </template>
+                </tbody>
+            </table>
+        </template>
+        <template lwc:else><p class="slds-m-top_x-small">None.</p></template>
+
+        <template for:each={onGroups} for:item="g">
+            <div key={g.key} class="slds-m-top_medium">
+                <h3 class="slds-text-heading_small">{g.label}</h3>
+                <p class="slds-text-body_small slds-text-color_weak">{g.hint}</p>
+                <table class="slds-table slds-table_bordered slds-table_cell-buffer slds-m-top_x-small">
+                    <thead><tr><th>Type</th><th>Name</th><th>Object</th><th>Reason</th></tr></thead>
+                    <tbody>
+                        <template for:each={g.rows} for:item="r">
+                            <tr key={r.key}><td>{r.type}</td><td>{r.full_name}</td><td>{r.object}</td>
+                                <td class="slds-cell-wrap">{r.reasonText}</td></tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+        </template>
+
+        <template lwc:if={unmatched}>
+            <div class="slds-notify slds-notify_alert slds-alert_warning slds-m-top_medium" role="alert">
+                <h2>Exclusions that match nothing (check the spelling): {unmatched}</h2>
+            </div>
+        </template>
+
+        <div class="slds-box slds-theme_shade slds-m-top_medium">
+            <p><strong>To keep an automation on during migrations:</strong> Setup → Custom Metadata Types →
+                Automation Exclusion → Manage Records → New. Enter its Type and Full Name exactly as listed above,
+                a Reason, and tick Active. It applies to the next batch.
+                <a href={setupUrl} target="_blank">Open Custom Metadata Types</a></p>
+        </div>
+    </lightning-modal-body>
+    <lightning-modal-footer>
+        <lightning-button label="Cancel" onclick={handleCancel}></lightning-button>
+        <lightning-button variant="brand" class="slds-m-left_x-small" label={confirmLabel} disabled={confirmDisabled}
+            onclick={handleConfirm}></lightning-button>
+    </lightning-modal-footer>
+</template>

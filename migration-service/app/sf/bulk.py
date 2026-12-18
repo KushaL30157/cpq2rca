@@ -70,7 +70,11 @@ class BulkClient:
                                  headers={"Content-Type": "text/csv"}))
         self._ok(self.sf.request("PATCH", f"jobs/ingest/{job_id}", json={"state": "UploadComplete"}))
         info = self._wait(f"jobs/ingest/{job_id}")
-        result = IngestResult(job_id=job_id, state=info["state"])
+        return self.ingest_results(job_id, info["state"])
+
+    def ingest_results(self, job_id: str, state: str) -> IngestResult:
+        """Collect row outcomes from a terminal ingest job, including partial successes."""
+        result = IngestResult(job_id=job_id, state=state)
         for attr, part in (("successful", "successfulResults"), ("failed", "failedResults"), ("unprocessed", "unprocessedrecords")):
             res = self._ok(self.sf.request("GET", f"jobs/ingest/{job_id}/{part}/", headers={"Accept": "text/csv"}))
             setattr(result, attr, _parse_csv(res.text))
@@ -80,6 +84,25 @@ class BulkClient:
 
     def ingest_state(self, job_id: str) -> str:
         return self._ok(self.sf.request("GET", f"jobs/ingest/{job_id}")).json()["state"]
+
+    def recover_ingest(self, job_id: str) -> IngestResult:
+        """An Open job has never applied records. For a submitted job, wait and read its results."""
+        state = self.ingest_state(job_id)
+        if state == "Open":
+            self._ok(self.sf.request("PATCH", f"jobs/ingest/{job_id}", json={"state": "Aborted"}))
+            return IngestResult(job_id, "Aborted")
+        if state not in {"JobComplete", "Failed", "Aborted"}:
+            try:
+                state = self._wait(f"jobs/ingest/{job_id}")["state"]
+            except BulkJobError:
+                state = self.ingest_state(job_id)
+                if state not in {"Failed", "Aborted", "JobComplete"}:
+                    raise
+        if state == "Aborted":
+            info = self._ok(self.sf.request("GET", f"jobs/ingest/{job_id}")).json()
+            if info.get("numberRecordsProcessed") == 0:
+                return IngestResult(job_id, state)
+        return self.ingest_results(job_id, state)
 
     # ---------- helpers ----------
     def _wait(self, path: str) -> dict:

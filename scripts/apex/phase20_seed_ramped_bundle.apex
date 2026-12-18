@@ -60,6 +60,13 @@ Id cpqParent = source.get('PARENT').Product2Id;
 Id rcaParent = targets.get('PARENT');
 Id relationType = [SELECT ProductRelationshipTypeId FROM ProductRelatedComponent
     WHERE ProductRelationshipTypeId != null AND ParentProduct.Type='Bundle' LIMIT 1].ProductRelationshipTypeId;
+// Phase 42: a configurable bundle (component group + Configure During Sale = Allowed) with Proportional, quantity-editable
+// components, as the CPQ options ('Component', SBQQ__QuantityEditable__c). RCA allows an editable quantity only on a
+// configurable parent and a Proportional component; the parent converts only once its components sit in a group.
+List<ProductComponentGroup> groups = [SELECT Id FROM ProductComponentGroup WHERE ParentProductId=:rcaParent];
+ProductComponentGroup componentGroup = groups.isEmpty()
+    ? new ProductComponentGroup(Name='Components', Code='PCG-MIG20-RCA-PARENT', ParentProductId=rcaParent, Sequence=1) : groups[0];
+if (componentGroup.Id == null) { insert componentGroup; }
 Map<String, Id> options = new Map<String, Id>();
 for (String role : new List<String>{'MDQ', 'SIBLING'}) {
     Id child = source.get(role).Product2Id;
@@ -67,7 +74,7 @@ for (String role : new List<String>{'MDQ', 'SIBLING'}) {
         WHERE SBQQ__ConfiguredSKU__c=:cpqParent AND SBQQ__OptionalSKU__c=:child];
     if (found.isEmpty()) {
         SBQQ__ProductOption__c option = new SBQQ__ProductOption__c(SBQQ__ConfiguredSKU__c=cpqParent,
-            SBQQ__OptionalSKU__c=child, SBQQ__Number__c=role == 'MDQ' ? 1 : 2, SBQQ__Type__c='Related Product',
+            SBQQ__OptionalSKU__c=child, SBQQ__Number__c=role == 'MDQ' ? 1 : 2, SBQQ__Type__c='Component',
             SBQQ__Quantity__c=1, SBQQ__QuantityEditable__c=true, SBQQ__Required__c=true, SBQQ__Selected__c=true,
             SBQQ__Bundled__c=false);
         insert option;
@@ -78,10 +85,16 @@ for (String role : new List<String>{'MDQ', 'SIBLING'}) {
     Id tid = targets.get(role);
     if ([SELECT COUNT() FROM ProductRelatedComponent WHERE ParentProductId=:rcaParent AND ChildProductId=:tid] == 0) {
         insert new ProductRelatedComponent(ParentProductId=rcaParent, ChildProductId=tid, ProductRelationshipTypeId=relationType,
-            Quantity=1, QuantityScaleMethod='Constant', Sequence=role == 'MDQ' ? 1 : 2,
+            Quantity=1, QuantityScaleMethod='Proportional', Sequence=role == 'MDQ' ? 1 : 2, ProductComponentGroupId=componentGroup.Id,
             DoesBundlePriceIncludeChild=false, IsComponentRequired=true, IsDefaultComponent=true);
     }
 }
+Product2 rcaParentRow = [SELECT Id, ConfigureDuringSale FROM Product2 WHERE Id=:rcaParent];
+if (rcaParentRow.ConfigureDuringSale != 'Allowed') { rcaParentRow.ConfigureDuringSale = 'Allowed'; update rcaParentRow; }
+List<ProductRelatedComponent> fixedComponents = [SELECT Id FROM ProductRelatedComponent WHERE ParentProductId=:rcaParent
+    AND IsQuantityEditable=false];
+for (ProductRelatedComponent c : fixedComponents) { c.IsQuantityEditable = true; }
+update fixedComponents;
 List<SBQQ__Quote__c> saved = [SELECT Id, Name FROM SBQQ__Quote__c WHERE SBQQ__BillingName__c=:tag];
 System.assert(saved.size() <= 1, 'Duplicate Phase 20 fixture');
 if (!saved.isEmpty()) {
@@ -127,7 +140,7 @@ SBQQ__QuoteLine__c optionLine(SBQQ__QuoteLine__c line, Id parent, Id option) {
     line.SBQQ__RequiredBy__c = parent;
     line.SBQQ__ProductOption__c = option;
     line.SBQQ__OptionLevel__c = 1;
-    line.SBQQ__OptionType__c = 'Related Product';
+    line.SBQQ__OptionType__c = 'Component';           // MIG20 options are 'Component' (Phase 42)
     line.SBQQ__Bundled__c = false;
     return line;
 }

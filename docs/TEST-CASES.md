@@ -39,7 +39,8 @@ Status:
 | TC-07 One-month February amendment | 00000191 | ✅ | 1,041.65 | 1,041.65 | 00000201 | = CPQ (refused by the ±1 % rule before Phase 33) |
 | TC-08 Annual MDQ ramp (3 years) | 00000192 | ✅ | 5,050.00 | 5,050.00 | 00000205 | RCA ramp order with yearly periods 10 / 15 / 20 |
 | TC-09 Unmapped product | 00000193 | ❌ known | 700.00 | — | — | `UNMAPPED_PRODUCT`: `P-CPQ-UNMAPPED` has no RCA product |
-| TC-10 Ramped bundle | 00000198 | ❌ known | 720.00 | — | — | `RAMPED_BUNDLE_NOT_SUPPORTED`: RCA refuses ramp fields on a bundle in a direct order (D-143); backlog B33 |
+| TC-10 Ramped bundle (flattened) | 00000250 | ✅ | 720.00 | 720.00 | 00000250 (in place) | batch a1MdN0000088jBRUAY: one order 720.00; parent, MDQ ramp (2 → 3) and sibling as standalone assets, no bundle links (D-185) |
+| TC-11 Annual MDQ ramp + amendment | 00000264 | ✅ | 2,800.00 | 2,800.00 | 00000264 (in place) | batch a1MdN0000088hO9UAI: ramp order 2,500.00 + change order 300.00 (Year 1 +2 = 100.00, Year 2 +2 = 200.00); asset 10 → 12 from 2026-07-01 → 17 in 2027 (D-184) |
 | TQ-05 base contract | 00000194 | ✅ | 1,000.00 | 1,000.00 | 00000203 | needed by TQ-05 |
 | TQ-06 base contract | 00000195 | ✅ | 1,000.00 | 1,000.00 | 00000209 | needed by TQ-06 |
 | TQ-07 base contract | 00000196 | ✅ | 1,000.00 | 1,000.00 | 00000202 | needed by TQ-07 |
@@ -156,6 +157,10 @@ Details are in [Phase 41 §21](phases/Phase-41-Automation-Control-Design.md).
 - **Pricing regression:** `scripts/phase33/regression.py` on 27 quotes and 1 order found 0 differences between
   automation on and off.
 
+### Phase 43h product migration (16 December 2026)
+
+The partner price book, interrupted Bulk job recovery, and TP-01 quote migration and repricing passed in `cpq2rca`. The product index was still building, so interactive configurator acceptance remains pending. [Phase 43h results](phases/Phase-43-Product-Migration-D1.md#21-phase-43g-deployment-and-43h-acceptance)
+
 ## How to demonstrate
 
 **Order matters.** Migrate the contracts before the quotes. If you migrate TQ-05 to TQ-07 before their base
@@ -237,16 +242,16 @@ CPQ billing names:
 | TQ-11 | as TQ-05, but its base contract is left unmigrated | ❌ `CONTRACT_NOT_MIGRATED` |
 | TQ-12 | `P-CPQ-SUB` × 10, ordered in CPQ (Draft order) | not listed (D-156); if submitted, ❌ `ALREADY_ORDERED` |
 | TQ-13 | `P-CPQ-SUB` × 5, 24 months | ✅ |
-| TQ-14 | `MIG19C-SUB` ramp 2 → 3 + `P-CPQ-ONE` | ✅ |
-| TQ-15 | ramp 2 → 3, 10 % discount in year 2 | ✅ |
-| TQ-16 | two ramp series (2 → 3, 1 → 4) + fee | ✅ |
-| TQ-17 | ramp 2 → 3 with one CPQ group per year | ✅ |
+| TQ-14 | `MIG20-CPQ-MDQ` MDQ ramp (Year dimension) 2 → 3 + `P-CPQ-ONE`, 24 months | ✅ |
+| TQ-15 | MDQ ramp 2 → 3, 10 % discount in year 2, 24 months | ✅ |
+| TQ-16 | two MDQ ramp series (2 → 3, 1 → 4) + fee, 24 months | ✅ |
+| TQ-17 | `MIG19C-SUB` ramp 2 → 3 with one CPQ group per year | ✅ |
 | TQ-18 | `MIG19C-KIT` → CONTROLLER (Discount (%) 10) → MODULE, 1 / 1 / 2 | ✅ |
 | TQ-19 | the TQ-18 bundle + `P-CPQ-ONE` | ✅ |
 | TQ-20 | `MIG20-CPQ-PARENT` (24 months) with MDQ option 2 → 3 + SIBLING | ✅ |
 | TQ-21 | `P-CPQ-SUB` × 2 in a CPQ group (2027) with a 10 % additional discount | ✅ |
 | TQ-22 | `P-CPQ-SUB` × 5, 18 months | ❌ `QUOTE_DATA_NOT_RECONCILABLE` |
-| TQ-23 | ramp 2 → 3 + the TQ-18 bundle on one quote | ❌ `STRUCTURE_NOT_SUPPORTED` |
+| TQ-23 | MDQ ramp 2 → 3 + the TQ-18 bundle on one quote | ❌ `STRUCTURE_NOT_SUPPORTED` |
 
 **Several accounts (Phase 40).** Simple Draft quotes, 12 months from 2027-01-01, one account section each on the
 Quotes tab:
@@ -281,6 +286,7 @@ Amender, then ordered, activated and contracted.
 | TC-07 | × 10 from 2026-03-01; from 2027-02-01 to 15 (one month) | ✅ |
 | TC-08 | `MIG20-CPQ-MDQ` 10 / 15 / 20 at 100 / 110 / 120 per year from 2025 | ✅ |
 | TC-09 | `P-CPQ-SUB` × 5 + `P-CPQ-UNMAPPED` × 1 | ❌ `UNMAPPED_PRODUCT` |
-| TC-10 | bundle `MIG20-CPQ-PARENT`, 24 months from 2025: MDQ option 2 then 3 + flat SIBLING | ❌ `RAMPED_BUNDLE_NOT_SUPPORTED` |
+| TC-10 | bundle `MIG20-CPQ-PARENT`, 24 months from 2025: MDQ option 2 then 3 + flat SIBLING | ✅ flattened (D-185) |
+| TC-11 | `MIG20-CPQ-MDQ` MDQ ramp (Year dimension) 10 / 15, 24 months from 2026; from 2026-07-01 +2 on both years (12 / 17) | ✅ RCA ramp asset 10 → 12 → 17, change order 300.00 (D-184) |
 | TQ-05/06/07 base contract | `P-CPQ-SUB` × 10 | ✅ migrate **before** the amendment quotes |
 | TQ-11 base contract | `P-CPQ-SUB` × 10 | not migrated, on purpose |

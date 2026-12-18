@@ -2,6 +2,8 @@
 
 Status: **41a to 41h done, 15 December 2026** (design, spike, Salesforce metadata, capture, restore, switch-off and
 batch window, recovery and the console panel, end to end).
+- **Follow-up: [Phase 44](Phase-44-Automation-Scope-UI.md).** It adds the record pages and the demo script (44a,
+  done 2026-12-17), and plans scope editing in the console and a confirmation before a windowed batch (D-206…D-214).
 - 41h: the showcase catalog ran with org automation off. Every case gave the result it gives with automation on, and
   the pricing regression found 0 differences. The service passed the kill test, the drift test and the console's
   "Restore now". Section 21 has the details.

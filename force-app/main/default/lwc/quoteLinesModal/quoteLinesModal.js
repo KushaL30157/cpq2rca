@@ -192,6 +192,23 @@ export default class QuoteLinesModal extends LightningModal {
         return this.isMatrix ? 'brand' : 'neutral';
     }
 
+    // UI only: the layout switch styled like the console's segmented controls
+    get yearsBtnClass() {
+        return 'mc-switch__btn' + (this.isYears ? ' mc-switch__btn--on' : '');
+    }
+
+    get matrixBtnClass() {
+        return 'mc-switch__btn' + (this.isMatrix ? ' mc-switch__btn--on' : '');
+    }
+
+    get yearsPressed() {
+        return this.isYears ? 'true' : 'false';
+    }
+
+    get matrixPressed() {
+        return this.isMatrix ? 'true' : 'false';
+    }
+
     handleShowYears() {
         this.layout = 'years';
     }

@@ -1,0 +1,114 @@
+<template>
+    <lightning-modal-header label="Automation settings"></lightning-modal-header>
+    <lightning-modal-body>
+        <template lwc:if={errorMessage}>
+            <div class="slds-notify slds-notify_alert slds-alert_error" role="alert"><h2>{errorMessage}</h2></div>
+        </template>
+        <lightning-tabset>
+            <lightning-tab label="Objects">
+                <template lwc:if={loading}><lightning-spinner alternative-text="Loading" size="small"></lightning-spinner></template>
+                <p class="slds-m-bottom_small">During a quote or contract batch, the active flows, triggers and validation rules
+                    on the ticked objects are switched off for the whole org, then restored. Unticking an object keeps its
+                    automation on. Nothing is deleted: an unticked object stays in the list.</p>
+                <template lwc:if={blockedText}>
+                    <div class="slds-notify slds-notify_alert slds-alert_warning" role="alert"><h2>{blockedText}</h2></div>
+                </template>
+                <template lwc:if={notAdmin}>
+                    <p class="slds-text-color_weak slds-m-bottom_small">Read only: only Migration Admins can change the scope.</p>
+                </template>
+                <template lwc:if={uncheckedDefaults}>
+                    <div class="slds-notify slds-notify_alert slds-alert_warning slds-m-bottom_small" role="alert">
+                        <h2>Default object(s) unticked: {uncheckedDefaults}. Their automation will stay on and can change
+                            migrated totals: run the Phase 33 regression after saving.</h2>
+                    </div>
+                </template>
+                <table class="slds-table slds-table_bordered slds-table_cell-buffer">
+                    <thead><tr><th>Switch off</th><th>Object</th><th>Label</th><th>Reason</th></tr></thead>
+                    <tbody>
+                        <template for:each={rows} for:item="r">
+                            <tr key={r.key}>
+                                <td><lightning-input type="checkbox" variant="label-hidden" label="Switch off" checked={r.active}
+                                        data-key={r.key} disabled={readOnly} onchange={handleActive}></lightning-input></td>
+                                <td>{r.objectName}<template lwc:if={r.isDefault}> <span class="slds-badge">default</span></template></td>
+                                <td>{r.objectLabel}</td>
+                                <td><lightning-input variant="label-hidden" label="Reason" value={r.reason} max-length="255"
+                                        data-key={r.key} disabled={readOnly} onchange={handleReason}></lightning-input></td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+                <template lwc:if={editable}>
+                    <div class="slds-grid slds-gutters slds-m-top_small slds-grid_vertical-align-end">
+                        <div class="slds-col"><lightning-input label="Add object (API name)" value={newObject}
+                                onchange={handleNewObject} placeholder="e.g. QuoteLineItem"></lightning-input></div>
+                        <div class="slds-col"><lightning-input label="Reason" value={newReason} max-length="255"
+                                onchange={handleNewReason}></lightning-input></div>
+                        <div class="slds-col slds-grow-none"><lightning-button label="Add" onclick={handleAdd}></lightning-button></div>
+                    </div>
+                </template>
+                <div class="slds-m-top_small">
+                    <p class="slds-text-body_small">{activeCount} object(s) ticked.</p>
+                    <template lwc:if={saveMessage}><p class={saveVariant}>{saveMessage}</p></template>
+                    <template lwc:if={lastChangeText}><p class="slds-text-body_small slds-text-color_weak">Last change: {lastChangeText}</p></template>
+                </div>
+            </lightning-tab>
+
+            <lightning-tab label="What will be switched off">
+                <div class="slds-m-bottom_small">
+                    <lightning-button label="Refresh" onclick={handleRefreshPreview} disabled={previewLoading}></lightning-button>
+                </div>
+                <template lwc:if={previewLoading}><lightning-spinner alternative-text="Loading" size="small"></lightning-spinner>
+                    <p>Reading the org's automation through the migration service…</p></template>
+                <template lwc:if={previewError}>
+                    <div class="slds-notify slds-notify_alert slds-alert_error" role="alert"><h2>{previewError}</h2></div>
+                </template>
+                <template lwc:if={preview}>
+                    <p class="slds-m-bottom_small"><strong>{switchText}</strong></p>
+                    <template lwc:if={previewNote}>
+                        <div class="slds-notify slds-notify_alert slds-alert_warning slds-m-bottom_small" role="alert"><h2>{previewNote}</h2></div>
+                    </template>
+                    <template lwc:if={unmatched}>
+                        <div class="slds-notify slds-notify_alert slds-alert_warning slds-m-bottom_small" role="alert">
+                            <h2>Exclusions that match nothing (check the spelling): {unmatched}</h2></div>
+                    </template>
+                    <template lwc:if={copied}><p class="slds-text-color_success slds-m-bottom_x-small">{copied}</p></template>
+                    <template for:each={groups} for:item="g">
+                        <div key={g.key} class="slds-m-bottom_medium">
+                            <h3 class="slds-text-heading_small">{g.label}</h3>
+                            <p class="slds-text-body_small slds-text-color_weak">{g.hint}</p>
+                            <template lwc:if={g.hasRows}>
+                                <table class="slds-table slds-table_bordered slds-table_cell-buffer slds-m-top_x-small">
+                                    <thead><tr><th>Type</th><th>Full name</th><th>Object</th><th>Reason</th><th></th></tr></thead>
+                                    <tbody>
+                                        <template for:each={g.rows} for:item="r">
+                                            <tr key={r.key}><td>{r.type}</td><td>{r.full_name}</td><td>{r.object}</td>
+                                                <td class="slds-cell-wrap">{r.reasonText}</td>
+                                                <td><lightning-button-icon icon-name="utility:copy" alternative-text="Copy name"
+                                                        title="Copy name" size="small" data-name={r.full_name}
+                                                        onclick={handleCopy}></lightning-button-icon></td></tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </template>
+                        </div>
+                    </template>
+                </template>
+            </lightning-tab>
+        </lightning-tabset>
+
+        <div class="slds-box slds-theme_shade slds-m-top_medium">
+            <p><strong>To keep one automation on during migrations (exclude it):</strong> Setup → Custom Metadata Types →
+                Automation Exclusion → Manage Records → New. Type = the Type above (Flow, ApexTrigger or ValidationRule),
+                Full Name = the Full name above (use Copy name), a Reason, and tick Active. It applies to the next batch;
+                check it here under Excluded.
+                <a href={setupUrl} target="_blank">Open Custom Metadata Types</a></p>
+        </div>
+    </lightning-modal-body>
+    <lightning-modal-footer>
+        <lightning-button label="Close" onclick={handleClose}></lightning-button>
+        <template lwc:if={canSave}>
+            <lightning-button variant="brand" class="slds-m-left_x-small" label="Save" disabled={saveDisabled}
+                onclick={handleSave}></lightning-button>
+        </template>
+    </lightning-modal-footer>
+</template>

@@ -9,18 +9,20 @@ from contextlib import asynccontextmanager
 from urllib.parse import unquote
 
 import jwt
-from fastapi import BackgroundTasks, Depends, FastAPI, Form, Header, HTTPException, status
+from fastapi import BackgroundTasks, Depends, FastAPI, Form, Header, HTTPException, Path, status
 from fastapi.responses import JSONResponse
 
 from app.api import automation as automation_api
 from app.api import mappings as mappings_api
 from app.api.idempotency import IdempotencyStore
-from app.api.schemas import (ContractMigrationRequest, MigrationAccepted, MigrationRequest, RepriceAccepted, RepriceRequest,
-                             TokenResponse)
+from app.api.schemas import (ContractMigrationRequest, MigrationAccepted, MigrationRequest, ProductPreviewRequest,
+                             ProductRollbackRequest, SF_ID,
+                             RepriceAccepted, RepriceRequest, TokenResponse)
 from app.core.config import get_settings
 from app.mappings.cache import CACHE as MAPPING_CACHE
 from app.migration import reprice
 from app.workers.contract_tasks import run_contract_batch
+from app.workers.product_tasks import reserve_write, release_write, run_product_mutation, run_product_preview
 from app.workers.tasks import reprice_key, run_batch, run_reprice
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -149,3 +151,52 @@ def create_contract_migration(body: ContractMigrationRequest, background: Backgr
     background.add_task(run_contract_batch, body, request_id)
     log.info("accepted contract batch %s (%d jobs) as request %s", body.batchId, len(body.jobs), request_id)
     return MigrationAccepted(requestId=request_id, accepted=len(body.jobs))
+
+
+@app.post("/v1/product-migrations", status_code=status.HTTP_202_ACCEPTED, response_model=MigrationAccepted)
+def create_product_preview(body: ProductPreviewRequest, background: BackgroundTasks,
+                           _client: str = Depends(require_token), store: IdempotencyStore = Depends(get_store)):
+    _check_product_org(body.orgId)
+    request_id = str(uuid.uuid4())
+    if body.mode != "PREVIEW":
+        return _queue_product_write(background, request_id, body.batchId, body.orgId, body.mode, store)
+    original = store.claim(f"product-preview:{body.batchId[:15]}", request_id)
+    if original is not None:
+        return JSONResponse(status_code=status.HTTP_409_CONFLICT, content={"requestId": original, "accepted": 0})
+    background.add_task(run_product_preview, body.batchId, body.orgId, request_id)
+    return MigrationAccepted(requestId=request_id, accepted=1)
+
+
+def _check_product_org(org_id):
+    settings = get_settings()
+    if not settings.product_migration_enabled:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Product migration is disabled")
+    if org_id[:15] != settings.expected_org_id[:15]:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Unexpected org")
+
+
+def _queue_product_write(background, request_id, batch_id, org_id, mode, store=None):
+    busy = reserve_write(request_id)
+    if busy:
+        return JSONResponse(status_code=status.HTTP_409_CONFLICT,
+                            content={"requestId": busy, "accepted": 0, "reason": "PRODUCT_BATCH_BUSY"})
+    try:
+        if mode == "EXECUTE":
+            original = store.claim(f"product-execute:{batch_id[:15]}", request_id)
+            if original is not None:
+                release_write(request_id)
+                return JSONResponse(status_code=status.HTTP_409_CONFLICT,
+                                    content={"requestId": original, "accepted": 0})
+        background.add_task(run_product_mutation, batch_id, org_id, request_id, mode)
+    except Exception:
+        release_write(request_id)
+        raise
+    return MigrationAccepted(requestId=request_id, accepted=1)
+
+
+@app.post("/v1/product-migrations/{batch_id}/rollback", status_code=status.HTTP_202_ACCEPTED,
+          response_model=MigrationAccepted)
+def rollback_product_migration(body: ProductRollbackRequest, background: BackgroundTasks,
+                               batch_id: str = Path(pattern=SF_ID), _client: str = Depends(require_token)):
+    _check_product_org(body.orgId)
+    return _queue_product_write(background, str(uuid.uuid4()), batch_id, body.orgId, "ROLLBACK")

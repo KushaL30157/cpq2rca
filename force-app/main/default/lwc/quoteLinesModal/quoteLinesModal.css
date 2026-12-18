@@ -1,6 +1,12 @@
-/* Phase 40 (D-162): the "View lines" pop-up of the Quotes tab */
+/* Phase 40 (D-162): the "View lines" pop-up of the Quotes tab. Presentation only; shared look in c/migrationTheme. */
+@import 'c/migrationTheme';
+
+:host {
+    background: transparent;
+}
+
 .section + .section {
-    margin-top: 1.25rem;
+    margin-top: 1.5rem;
 }
 
 .section-head {
@@ -9,48 +15,58 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    padding-bottom: 0.375rem;
-    margin-bottom: 0.75rem;
+    margin-bottom: 0.9rem;
 }
 
-.ramp-head {
-    border-bottom: 2px solid #0176d3;
+.head-title {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
 }
 
-.regular-head {
-    border-bottom: 2px solid #747474;
+.mc-switch__btn {
+    height: 1.9rem;
+    font-size: 0.76rem;
 }
 
 .muted {
-    color: #5c5c5c;
+    color: var(--rd-text-muted);
     font-weight: 400;
-    font-size: 0.8125rem;
 }
 
+/* one ramp year */
 .year {
-    border: 1px solid #c9c9c9;
-    border-radius: 0.25rem;
     overflow: hidden;
-    margin-bottom: 0.875rem;
+    margin-bottom: 0.9rem;
+    border-radius: 12px;
+    border: 1px solid var(--rd-border-light);
+    background: #fff;
+    box-shadow: var(--rd-shadow-sm);
+    animation: rd-rise 0.45s var(--rd-ease) both;
+}
+
+.year .mc-table thead th {
+    background: #fbfcfe;
 }
 
 .year-head {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
+    align-items: center;
     gap: 0.75rem;
-    padding: 0.5rem 0.75rem;
-    background: #eef4ff;
+    padding: 0.7rem 0.9rem;
+    font-size: 0.8rem;
+    color: var(--rd-text-secondary);
+    background: linear-gradient(90deg, #eef4ff, #f8fbff);
+    border-bottom: 1px solid #dbe7fb;
 }
 
-.box {
-    border: 1px solid #c9c9c9;
-    border-radius: 0.25rem;
-    overflow-x: auto;
-}
-
-.num {
-    text-align: right;
+.year-head strong {
+    font-weight: 800;
+    color: #0f2a5c;
+    font-variant-numeric: tabular-nums;
 }
 
 .col-num {
@@ -62,16 +78,20 @@
 }
 
 .note {
-    color: #5c5c5c;
-    font-size: 0.75rem;
+    margin-top: 0.1rem;
+    font-size: 0.72rem;
+    font-weight: 400;
+    color: var(--rd-text-muted);
+    text-transform: none;
+    letter-spacing: 0;
 }
 
 .row-head {
-    font-weight: 400;
+    font-weight: 600;
+    text-align: left;
 }
 
 .total-row th,
 .total-row td {
-    font-weight: 700;
-    background: #fafaf9;
+    text-align: left;
 }

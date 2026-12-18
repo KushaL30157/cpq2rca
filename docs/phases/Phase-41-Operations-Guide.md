@@ -9,6 +9,10 @@
 - The design and the test results: [Phase-41-Automation-Control-Design.md](Phase-41-Automation-Control-Design.md).
 - Switching automation back on by hand, without the migration service:
   [Phase-41-Restore-Runbook.md](Phase-41-Restore-Runbook.md).
+- Showing the feature in a demo: [Phase-41-Demo-Script.md](Phase-41-Demo-Script.md).
+- Planned: choosing the scope in the console, and a confirmation before migrating:
+  [Phase-44-Automation-Scope-UI.md](Phase-44-Automation-Scope-UI.md). A9 below stays the way to change the lists
+  until it is built.
 
 > **Why this matters to the whole org.** While a window is open, the automations listed in section A1 are off for
 > **everyone** in the org, not only for the migration. Every user's quote lines skip the validation rule, and every
@@ -111,7 +115,7 @@ the watchdog, "Restore now" and the command line work whether or not the switch 
 
 | Who | Can |
 |---|---|
-| `Migration_Console_User` | See the automation panel in the Migration Console, and read the snapshot records |
+| `Migration_Console_User` | See the automation panel in the Migration Console, and read the snapshot records (the **Automation Snapshots** tab) |
 | `Migration_Admin` | Also click **Restore now**, and receive the watchdog alerts |
 | System Administrator | Also edit a snapshot record by hand (B3, B5) and change the custom metadata lists (A9) |
 | A person with the service machine | Run the command line (C4) |
@@ -172,7 +176,8 @@ Start batches as usual: **Migrate Selected** or **Retry Failed**. Here is what y
 |---|---|
 | The batch status | **Preparing Org**: capture, check and switch off, about 1 minute. Then **In Progress**: migrating and repricing. Then **Restoring Org**: about 20 seconds. Then the final status |
 | The panel above the tabs | Yellow: "Org automation is switched off for migration (AS-nnnnn, Active Window)". **Details** lists each automation that is off. The panel disappears once the window is restored |
-| The batch record | `Automation Snapshot` links to its window, and `Automation Error` is empty when everything went well |
+| The batch record | The section **Org Automation**: `Automation Snapshot` links to its window, and `Automation Error` is empty when everything went well. Product batches never open a window, so the section stays empty for them |
+| The snapshot record | Open it from the batch, or from the **Automation Snapshots** tab. Its related lists show the components (with Action and State), the journal of every step, the batches that shared the window, and the backup File. `Deactivated Count` counts the automations that are still off: it must be 0 once the window is Restored |
 
 **Batches at the same time:** a second batch that starts while a window is open joins it. It doesn't take a new
 snapshot. The last batch to finish restores.

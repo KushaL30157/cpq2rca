@@ -1,6 +1,4 @@
 """The org calls the automation engine makes, behind one small class so tests can replace it (FakeOrg)."""
-import base64
-
 from app.automation.metadata_api import DeployResult, MetadataApi
 from app.sf import rest
 from app.sf.auth import SalesforceClient
@@ -67,12 +65,7 @@ class OrgApi:
             raise RuntimeError(f"{sobject} {record_id} update HTTP {r.status_code}: {r.text[:400]}")
 
     def upload_file(self, title: str, filename: str, data: bytes, parent_id: str) -> str:
-        r = self.client.request("POST", "sobjects/ContentVersion", json={
-            "Title": title, "PathOnClient": filename, "FirstPublishLocationId": parent_id,
-            "VersionData": base64.b64encode(data).decode("ascii")})
-        if r.status_code != 201:
-            raise RuntimeError(f"ContentVersion upload HTTP {r.status_code}: {r.text[:400]}")
-        return r.json()["id"]
+        return rest.upload_file(self.client, title, filename, data, parent_id)
 
     def download_file(self, content_version_id: str) -> bytes:
         r = self.client.request("GET", f"sobjects/ContentVersion/{content_version_id}/VersionData")

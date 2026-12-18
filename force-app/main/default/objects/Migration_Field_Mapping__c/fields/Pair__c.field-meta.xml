@@ -35,6 +35,7 @@
                 <default>false</default>
                 <label>OrderItem to OrderItem</label>
             </value>
+            <value><fullName>Product2 to Product2</fullName><default>false</default><label>Product2 to Product2</label></value>
         </valueSetDefinition>
     </valueSet>
 </CustomField>
