@@ -19,6 +19,8 @@ import retryFailed from '@salesforce/apex/MigrationConsoleController.retryFailed
 import startReprice from '@salesforce/apex/MigrationConsoleController.startReprice';
 import MappingReviewModal from 'c/mappingReviewModal';
 import QuoteLinesModal from 'c/quoteLinesModal';
+import AutomationSettingsModal from 'c/automationSettingsModal';
+import { confirmAutomation } from 'c/automationGate';
 
 const POLL_MS = 5000;
 const TERMINAL = ['Dispatch Failed', 'Completed', 'Completed With Errors'];
@@ -704,6 +706,11 @@ export default class MigrationConsole extends LightningElement {
     async handleMigrate() {
         this.busy = true;
         try {
+            // Phase 44 (D-213): with automation control on, confirm what will be switched off first
+            if (!(await confirmAutomation('Migrate'))) {
+                this.busy = false;
+                return;
+            }
             const batchId = await startMigration({ cpqQuoteIds: this.selectedIds });
             this.toast('Migration started', 'Batch created and sent to the migration service.', 'success');
             this.startPolling(batchId);
@@ -716,6 +723,10 @@ export default class MigrationConsole extends LightningElement {
     async handleRetry() {
         this.busy = true;
         try {
+            if (!(await confirmAutomation('Retry'))) {
+                this.busy = false;
+                return;
+            }
             const batchId = await retryFailed({ batchId: this.batch.Id });
             this.toast('Retry started', 'Failed jobs moved to a new batch.', 'success');
             this.startPolling(batchId);
@@ -728,6 +739,11 @@ export default class MigrationConsole extends LightningElement {
     // Phase 36: the CPQ -> RCA field mapping, per migration and object (read-only)
     handleReviewMapping() {
         MappingReviewModal.open({ size: 'full', label: 'Review mapping', description: 'CPQ to RCA field mapping' });
+    }
+
+    // Phase 44: scope objects, preview of what is switched off, how to exclude one automation
+    handleAutomationSettings() {
+        AutomationSettingsModal.open({ size: 'large', label: 'Automation settings', description: 'Automation switched off during migrations' });
     }
 
     handleRefresh() {

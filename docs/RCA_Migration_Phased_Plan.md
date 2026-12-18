@@ -45,6 +45,7 @@ This file is the execution and tracking plan. The spec stays the source of truth
 | 30 | Contract: amendment / cancel / net-new / bundle-add replay: [doc](phases/Phase-30-Amendment-Replay.md) | Python + SF metadata | 29 | ✅ 2026-12-03 (7/7 amended contracts, timelines = CPQ) |
 | 31 | Contract: MDQ / ramp contracts (annual MDQ, several series; ramped bundles blocked, B33): [doc](phases/Phase-31-MDQ-Ramp-Design.md) | Python + SF data | 30 | ✅ 2026-12-03 (4 MDQ contracts, amounts = CPQ) |
 | 43 | **Product migration D1**: products, static bundles, basic selling models, catalog categories, price books and entries (D-190…D-205): [doc](phases/Phase-43-Product-Migration-D1.md) | Python + SF metadata + Apex + LWC | 19, 36 | ◐ 43g deployed, 43h live catalog, quote, and console checks passed, configurator and Evergreen acceptance pending |
+| 44 | **Automation scope in the console**: record pages for the automation window (44a, done), choose scope objects in the console, exclusion help, confirmation before a windowed batch (D-206…D-219): [doc](phases/Phase-44-Automation-Scope-UI.md) | Python + Apex + LWC + SF metadata | 41 | ◐ 44a deployed, 44b spike passed, 44c preview endpoint built, 44d Apex controller deployed and checked live, 44e settings modal and 44f confirmation deployed (2026-12-17); D-206…D-219; 44g live check next |
 
 Status legend: ☐ not started · ◐ in progress · ✅ done (all exit tests pass) · ⛔ blocked · ⏸ parked (built, decision deferred)
 

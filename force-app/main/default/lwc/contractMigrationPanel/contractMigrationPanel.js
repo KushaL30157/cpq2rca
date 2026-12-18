@@ -9,6 +9,7 @@ import getContractBatchStatus from '@salesforce/apex/ContractMigrationController
 import retryContractFailed from '@salesforce/apex/ContractMigrationController.retryContractFailed';
 import getFilterOptions from '@salesforce/apex/MigrationConsoleController.getFilterOptions';
 import ContractFamilyModal from 'c/contractFamilyModal';
+import { confirmAutomation } from 'c/automationGate';
 
 const POLL_MS = 5000;
 const MAX_SELECTED = 20;
@@ -154,6 +155,11 @@ export default class ContractMigrationPanel extends LightningElement {
     async handleMigrate() {
         this.busy = true;
         try {
+            // Phase 44 (D-213): with automation control on, confirm what will be switched off first
+            if (!(await confirmAutomation('Migrate'))) {
+                this.busy = false;
+                return;
+            }
             const batchId = await startContractMigration({ contractIds: this.selectedIds });
             this.toast('Contract migration started', this.selectedIds.length + ' contract(s) sent to the migration service.', 'success');
             this.selectedIds = [];
@@ -168,6 +174,10 @@ export default class ContractMigrationPanel extends LightningElement {
     async handleRetry() {
         this.busy = true;
         try {
+            if (!(await confirmAutomation('Retry'))) {
+                this.busy = false;
+                return;
+            }
             const batchId = await retryContractFailed({ batchId: this.batch.Id });
             this.toast('Retry started', 'Failed contracts moved to a new batch.', 'success');
             this.startPolling(batchId);

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ValidationRule xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>MIGTEST_Sample_Account_VR</fullName>
+    <active>true</active>
+    <description>Phase 44 sample (test only). Blocks an Account save only when Account Site is MIGTEST_BLOCK. Safe to delete.</description>
+    <errorConditionFormula>Site = &apos;MIGTEST_BLOCK&apos;</errorConditionFormula>
+    <errorDisplayField>Site</errorDisplayField>
+    <errorMessage>MIGTEST sample validation rule (Account): Account Site cannot be MIGTEST_BLOCK.</errorMessage>
+</ValidationRule>

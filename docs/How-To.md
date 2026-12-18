@@ -149,6 +149,8 @@ The guide for this, including every failure case, is **[Phase-41-Operations-Guid
 - **While a window is open**, the Migration Console shows a yellow panel. Those automations are off for **every user** of the org.
 - **A red panel, or the bell alert "Org automation may still be switched off"**: follow Part B of the guide. Migration Admins can click **Restore now**.
 - **The service is down and automation is off:** use the manual [restore runbook](phases/Phase-41-Restore-Runbook.md).
+- **Planned (Phase 44, not built yet):** choose the scope objects in the console, and confirm the list before a batch starts. See [Phase-44-Automation-Scope-UI.md](phases/Phase-44-Automation-Scope-UI.md). Until then, change the lists in Setup (Ops Guide A9).
+- **To show it in a demo:** follow the [demo script](phases/Phase-41-Demo-Script.md). Each batch's record shows its window in the **Org Automation** section, and the **Automation Snapshots** tab lists every window.
 
 ## 16. Run product migration through the Python service
 
